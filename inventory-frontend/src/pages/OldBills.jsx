@@ -26,10 +26,14 @@ function OldBills() {
   const [paymentChoice, setPaymentChoice] = useState("custom");
   const paymentFormRef = useRef(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentWaitSeconds, setPaymentWaitSeconds] = useState(0);
+  const [paymentFeedback, setPaymentFeedback] = useState(null);
+  const paymentRequestKeyRef = useRef(null);
+  const paymentHistoryRequestRef = useRef(0);
   const isUdharMode = searchParams.get("udhar") === "1";
   const selectedUdharParty = searchParams.get("party") || "";
 
-  const loadInvoices = useCallback(async () => {
+  const loadInvoices = useCallback(async ({ silent = false } = {}) => {
     setLoading(true);
     try {
       const invoicePath = isUdharMode ? "/invoices/pending-udhar?size=300" : "/invoices/recent?limit=100";
@@ -51,31 +55,50 @@ function OldBills() {
         .then((stats) => stats && setStorageStats(stats))
         .catch(() => {});
     } catch (error) {
-      alert(`Old bills / udhar load error: ${error.message}`);
+      if (!silent) alert(`Old bills / udhar load error: ${error.message}`);
     } finally {
       setLoading(false);
     }
   }, [isUdharMode]);
+
+  const refreshPaymentHistory = useCallback(async (invoiceId) => {
+    const requestId = ++paymentHistoryRequestRef.current;
+    try {
+      const response = await fetch(`${API_BASE}/invoices/${invoiceId}/payments`);
+      if (!response.ok) throw new Error("Payment history load nahi hui");
+      const rows = await response.json();
+      if (requestId === paymentHistoryRequestRef.current) {
+        setPaymentHistory(Array.isArray(rows) ? rows : []);
+      }
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      if (requestId === paymentHistoryRequestRef.current) console.error(error);
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     loadInvoices();
   }, [loadInvoices]);
 
   useEffect(() => {
-    let active = true;
     if (!selectedInvoice?.id) {
       setPaymentHistory([]);
-      return () => { active = false; };
+      return undefined;
     }
-    fetch(`${API_BASE}/invoices/${selectedInvoice.id}/payments`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Payment history load nahi hui");
-        return response.json();
-      })
-      .then((rows) => { if (active) setPaymentHistory(Array.isArray(rows) ? rows : []); })
-      .catch((error) => { if (active) { setPaymentHistory([]); console.error(error); } });
-    return () => { active = false; };
-  }, [selectedInvoice?.id]);
+    refreshPaymentHistory(selectedInvoice.id);
+    return () => { paymentHistoryRequestRef.current += 1; };
+  }, [selectedInvoice?.id, refreshPaymentHistory]);
+
+  useEffect(() => {
+    if (!paymentBusy) {
+      setPaymentWaitSeconds(0);
+      return undefined;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => setPaymentWaitSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [paymentBusy]);
 
   useEffect(() => {
     if (!showPaymentForm) return;
@@ -385,6 +408,8 @@ function OldBills() {
   };
 
   const openPaymentForm = (invoice) => {
+    paymentRequestKeyRef.current = getPendingPaymentRequestKey(invoice.id) || createPaymentRequestKey();
+    setPaymentFeedback(null);
     setSelectedInvoice(invoice);
     setPaymentForm({
       ...emptyPaymentForm(),
@@ -393,34 +418,88 @@ function OldBills() {
     });
     setPaymentChoice("custom");
     setShowPaymentForm(true);
+    refreshPaymentHistory(invoice.id);
+  };
+
+  const finishRecordedPayment = (invoiceId, invoice) => {
+    setSelectedInvoice(invoice);
+    setShowPaymentForm(false);
+    setPaymentFeedback({ type: "success", text: "Payment save ho gayi. Bill aur payment history refresh ho rahi hai." });
+    paymentRequestKeyRef.current = null;
+    clearPendingPaymentRequestKey(invoiceId);
+    void refreshPaymentHistory(invoiceId);
+    void loadInvoices({ silent: true });
+    fetch(`${API_BASE}/invoices/${invoiceId}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((freshInvoice) => {
+        if (freshInvoice) setSelectedInvoice((current) => current?.id === invoiceId ? freshInvoice : current);
+      })
+      .catch(() => {});
+  };
+
+  const findRecordedPayment = async (invoiceId, requestKey) => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(`${API_BASE}/invoices/${invoiceId}/payments`, { signal: controller.signal });
+      if (!response.ok) return null;
+      const rows = await response.json();
+      const found = Array.isArray(rows) ? rows.find((payment) => payment.requestKey === requestKey) : null;
+      if (Array.isArray(rows) && selectedInvoice?.id === invoiceId) setPaymentHistory(rows);
+      return found || null;
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
   };
 
   const handleSaveInvoicePayment = async (event) => {
     event.preventDefault();
     if (!selectedInvoice) return;
     if (!Number(paymentForm.amount) || Number(paymentForm.amount) <= 0) return alert("Payment amount 0 se zyada enter karein.");
+    if (Number(paymentForm.amount) > Number(selectedInvoice.remainingAmount || 0) + 0.005) return alert("Amount remaining udhar se zyada nahi ho sakta.");
+    if (!paymentRequestKeyRef.current) paymentRequestKeyRef.current = createPaymentRequestKey();
+    const invoiceId = selectedInvoice.id;
+    const requestKey = paymentRequestKeyRef.current;
+    savePendingPaymentRequestKey(invoiceId, requestKey);
     setPaymentBusy(true);
+    setPaymentFeedback(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 90000);
     try {
-      const response = await fetch(`${API_BASE}/invoices/${selectedInvoice.id}/payments`, {
+      const response = await fetch(`${API_BASE}/invoices/${invoiceId}/payments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...paymentForm, amount: Number(paymentForm.amount) })
+        body: JSON.stringify({ ...paymentForm, amount: Number(paymentForm.amount), requestKey }),
+        signal: controller.signal
       });
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(errorText || "Payment save nahi hui");
+        const error = new Error(errorText || "Payment save nahi hui");
+        error.status = response.status;
+        throw error;
       }
       const updatedInvoice = await response.json();
-      setSelectedInvoice(updatedInvoice);
-      const historyResponse = await fetch(`${API_BASE}/invoices/${updatedInvoice.id}/payments`);
-      if (historyResponse.ok) setPaymentHistory(await historyResponse.json());
-      setShowPaymentForm(false);
-      await loadInvoices();
-      setSelectedInvoice(updatedInvoice);
-      alert("Payment save ho gayi. Bill ka paid amount aur balance update ho gaya.");
+      finishRecordedPayment(invoiceId, updatedInvoice);
     } catch (error) {
-      alert(`Payment save nahi hui: ${error.message}`);
+      const recordedPayment = error.status >= 400 && error.status < 500
+        ? null
+        : await findRecordedPayment(invoiceId, requestKey);
+      if (recordedPayment) {
+        finishRecordedPayment(invoiceId, {
+          ...selectedInvoice,
+          paidAmount: Number(selectedInvoice.paidAmount || 0) + Number(recordedPayment.amount || 0),
+          remainingAmount: Math.max(0, Number(selectedInvoice.remainingAmount || 0) - Number(recordedPayment.amount || 0))
+        });
+      } else if (error.name === "AbortError") {
+        setPaymentFeedback({ type: "error", text: "Server se response nahi mila. Payment status verify nahi ho saka. Payment history refresh karein; zarurat par retry karein—same request key use hoga, isliye duplicate entry nahi banegi." });
+      } else {
+        setPaymentFeedback({ type: "error", text: `Payment save nahi hui: ${error.message}` });
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      controller.abort();
       setPaymentBusy(false);
     }
   };
@@ -758,6 +837,7 @@ function OldBills() {
             {showPaymentForm && (
               <form ref={paymentFormRef} onSubmit={handleSaveInvoicePayment} style={paymentFormStyle}>
                 <h3 style={{ margin: "0 0 12px", color: "#0f2963" }}>Record amount received</h3>
+                {paymentBusy && <div role="status" style={paymentWaitStyle}>{paymentWaitSeconds > 15 ? `Server response ka wait ho raha hai (${paymentWaitSeconds}s). Request safe hai; duplicate payment nahi banegi.` : "Payment save ho rahi hai…"}</div>}
                 <div style={paymentChoiceRow}>
                   <button type="button" onClick={() => { setPaymentChoice("full"); setPaymentForm({ ...paymentForm, amount: String(Number(selectedInvoice.remainingAmount || 0)) }); }} style={paymentChoice === "full" ? activePaymentChoice : secondaryBtn}>Full Balance · Rs. {Number(selectedInvoice.remainingAmount || 0).toFixed(2)}</button>
                   <button type="button" onClick={() => { setPaymentChoice("custom"); setPaymentForm({ ...paymentForm, amount: "" }); }} style={paymentChoice === "custom" ? activePaymentChoice : secondaryBtn}>Custom Amount</button>
@@ -776,6 +856,7 @@ function OldBills() {
                 </div>
               </form>
             )}
+            {paymentFeedback && <div role="status" style={paymentFeedback.type === "error" ? paymentErrorStyle : paymentSuccessStyle}>{paymentFeedback.text}</div>}
             <PaymentHistoryTable invoice={selectedInvoice} payments={paymentHistory} />
           </section>
         )}
@@ -958,6 +1039,27 @@ function emptyPaymentForm() {
   return { amount: "", paymentDate: now.toISOString().slice(0, 10), paymentMethod: "Cash", receivedFrom: "", receivedBy: "", note: "" };
 }
 
+function createPaymentRequestKey() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `pay-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+}
+
+function pendingPaymentStorageKey(invoiceId) {
+  return `vaishnav_pending_payment_${invoiceId}`;
+}
+
+function getPendingPaymentRequestKey(invoiceId) {
+  try { return window.sessionStorage.getItem(pendingPaymentStorageKey(invoiceId)); } catch { return null; }
+}
+
+function savePendingPaymentRequestKey(invoiceId, requestKey) {
+  try { window.sessionStorage.setItem(pendingPaymentStorageKey(invoiceId), requestKey); } catch { /* session storage can be disabled */ }
+}
+
+function clearPendingPaymentRequestKey(invoiceId) {
+  try { window.sessionStorage.removeItem(pendingPaymentStorageKey(invoiceId)); } catch { /* session storage can be disabled */ }
+}
+
 function normalizeParty(value) {
   return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
 }
@@ -1040,6 +1142,9 @@ const paymentHistoryPanel = { background: "#fff", border: "1px solid #bfdbfe", b
 const paymentFormStyle = { background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: 14, margin: "14px 0" };
 const paymentFormGrid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10, alignItems: "end", marginBottom: 12 };
 const paymentChoiceRow = { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 };
+const paymentWaitStyle = { marginBottom: 12, padding: 10, borderRadius: 6, background: "#eff6ff", color: "#1e3a8a", fontWeight: 700 };
+const paymentSuccessStyle = { margin: "12px 0", padding: 10, borderRadius: 6, background: "#dcfce7", color: "#166534", fontWeight: 700 };
+const paymentErrorStyle = { margin: "12px 0", padding: 10, borderRadius: 6, background: "#fee2e2", color: "#991b1b", fontWeight: 700 };
 const activePaymentChoice = { ...secondaryBtn, color: "#fff", background: "#0f2963" };
 const returnBtn = { padding: "10px 16px", background: "#9c742a", color: "white", border: "none", borderRadius: "6px", fontWeight: "bold", cursor: "pointer" };
 const udharBadge = { display: "inline-block", width: "fit-content", background: "#fee2e2", color: "#991b1b", border: "1px solid #fecaca", borderRadius: "999px", padding: "4px 8px", fontSize: "12px", fontWeight: "900" };

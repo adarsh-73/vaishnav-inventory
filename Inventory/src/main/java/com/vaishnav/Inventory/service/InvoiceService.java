@@ -139,6 +139,7 @@ public class InvoiceService {
         private String receivedFrom;
         private String receivedBy;
         private String note;
+        private String requestKey;
 
         public Double getAmount() { return amount; }
         public void setAmount(Double amount) { this.amount = amount; }
@@ -152,10 +153,23 @@ public class InvoiceService {
         public void setReceivedBy(String receivedBy) { this.receivedBy = receivedBy; }
         public String getNote() { return note; }
         public void setNote(String note) { this.note = note; }
+        public String getRequestKey() { return requestKey; }
+        public void setRequestKey(String requestKey) { this.requestKey = requestKey; }
     }
 
     @Transactional
     public Invoice recordInvoicePayment(Long id, PaymentRequest request) {
+        String requestKey = request == null ? null : request.getRequestKey();
+        if (hasText(requestKey)) {
+            InvoicePayment priorPayment = invoicePaymentRepository.findByRequestKey(requestKey.trim()).orElse(null);
+            if (priorPayment != null) {
+                if (priorPayment.getInvoice() == null || !id.equals(priorPayment.getInvoice().getId())) {
+                    throw new RuntimeException("Payment request key kisi doosre bill me use ho chuka hai");
+                }
+                return invoiceRepository.findById(id)
+                        .orElseThrow(() -> new RuntimeException("Invoice not found"));
+            }
+        }
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Invoice not found"));
         double total = invoice.getTotalAmount() == null ? 0 : invoice.getTotalAmount();
@@ -177,6 +191,7 @@ public class InvoiceService {
                 : invoice.getCustomer() == null ? "Walk-in Customer" : invoice.getCustomer().getCustomerName());
         payment.setReceivedBy(hasText(request.getReceivedBy()) ? request.getReceivedBy().trim() : null);
         payment.setNote(hasText(request.getNote()) ? request.getNote().trim() : null);
+        payment.setRequestKey(hasText(requestKey) ? requestKey.trim() : null);
         invoicePaymentRepository.save(payment);
 
         double updatedPaid = Math.round((paid + payment.getAmount()) * 100.0) / 100.0;

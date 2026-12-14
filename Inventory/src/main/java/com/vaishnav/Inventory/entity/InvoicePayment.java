@@ -23,6 +23,8 @@ public class InvoicePayment {
     private String paymentMethod;
     private String receivedFrom;
     private String receivedBy;
+    @Column(unique = true, length = 64)
+    private String requestKey;
     @Column(length = 500)
     private String note;
     private LocalDateTime createdDate;

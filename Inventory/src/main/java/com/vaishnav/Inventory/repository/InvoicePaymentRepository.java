@@ -6,9 +6,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface InvoicePaymentRepository extends JpaRepository<InvoicePayment, Long> {
     List<InvoicePayment> findByInvoiceIdOrderByPaymentDateAscIdAsc(Long invoiceId);
+
+    Optional<InvoicePayment> findByRequestKey(String requestKey);
 
     @Query("select coalesce(sum(p.amount), 0) from InvoicePayment p where p.invoice.id = :invoiceId")
     Double sumAmountByInvoiceId(@Param("invoiceId") Long invoiceId);
