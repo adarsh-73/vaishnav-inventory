@@ -29,23 +29,19 @@ function Dashboard() {
 
   const load = useCallback(async () => {
     const fallback = readDashboardCache();
-    const summaryResult = await Promise.allSettled([
-      apiRequest("/dashboard/summary", { timeoutMs: 8000 })
-    ]);
-    if (summaryResult[0].status === "fulfilled") {
-      setSummary(summaryResult[0].value);
-    }
-
     const results = await Promise.allSettled([
       apiRequest("/products/options", { timeoutMs: 5000 }),
-      apiRequest("/daily-book/current-month", { timeoutMs: 5000 }),
-      apiRequest("/invoices/recent?limit=20", { timeoutMs: 5000 })
+      apiRequest(`/daily-book/month?month=${getCurrentMonthKey()}`, { timeoutMs: 5000 }),
+      apiRequest(`/invoices/month?month=${getCurrentMonthKey()}&limit=500`, { timeoutMs: 8000 }),
+      apiRequest("/dashboard/summary", { timeoutMs: 8000 })
     ]);
     const nextData = {
       products: results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : fallback.products,
       dailyBook: results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : fallback.dailyBook,
       invoices: results[2].status === "fulfilled" && Array.isArray(results[2].value) ? results[2].value : fallback.invoices
     };
+
+    if (results[3].status === "fulfilled") setSummary(results[3].value);
 
     setProducts(nextData.products);
     setDailyBook(nextData.dailyBook);
@@ -68,25 +64,27 @@ function Dashboard() {
     () => calculateReport({ invoices, dailyBook, monthKey: currentMonthKey }),
     [dailyBook, invoices, currentMonthKey]
   );
-  const totals = { ...report.totals, ...(summary?.totals || {}) };
+  // Dashboard financials and Monthly Statement must use the same invoice/daily-book
+  // calculation. The server summary uses separate legacy SQL formulas and can drift.
+  const totals = { ...report.totals, udhar: summary?.totals?.udhar ?? report.totals.udhar };
 
   const lowStockProducts = products.filter((product) =>
     Number(product.quantity || 0) <= Number(product.minimumStock || 1)
   );
-  const totalProductCount = summary?.totalProducts ?? products.length;
-  const lowStockCount = summary?.lowStockCount ?? lowStockProducts.length;
+  const totalProductCount = products.length;
+  const lowStockCount = lowStockProducts.length;
   const goToLowStock = (product) => {
     const params = new URLSearchParams({ lowStock: "1" });
     if (product?.id) params.set("productId", product.id);
     if (product?.productName) params.set("q", product.productName);
     navigate(`/products?${params.toString()}`);
   };
-  const stockValue = summary?.stockValue ?? products.reduce((sum, product) => sum + Number(product.quantity || 0) * Number(product.sellPrice || 0), 0);
-  const invoiceTotal = summary?.invoiceTotal ?? report.invoiceTotal;
-  const washingProfit = summary ? Number(totals.washing || 0) : report.washingProfit;
+  const stockValue = products.reduce((sum, product) => sum + Number(product.quantity || 0) * Number(product.sellPrice || 0), 0);
+  const invoiceTotal = report.invoiceTotal;
+  const washingProfit = report.washingProfit;
   const stockPurchaseExpense = Number(totals.stockPurchaseExpense || 0);
-  const grossProfit = summary?.grossProfit ?? report.grossProfit;
-  const netProfit = summary?.netProfit ?? report.netProfit;
+  const grossProfit = report.grossProfit;
+  const netProfit = report.netProfit;
   const recentInvoices = report.invoices.slice().reverse().slice(0, 6);
   const recentEntries = report.dailyBook.slice().reverse().slice(0, 6);
   const breakdownConfig = getBreakdownConfig(activeBreakdown);
