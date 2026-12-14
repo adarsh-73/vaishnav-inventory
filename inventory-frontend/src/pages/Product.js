@@ -211,7 +211,7 @@ function Products() {
         <input placeholder="Brand" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} style={inputStyle} />
         <input placeholder="Make" value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} style={inputStyle} />
         <input placeholder="Model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} style={inputStyle} />
-        <input placeholder="SR No. (Auto after save)" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} style={inputStyle} />
+        <input placeholder="SR No. (Auto assigned on save)" value={form.serialNumber} readOnly style={{ ...inputStyle, background: "#f1f5f9" }} title="Serial number database ID se automatically banta hai aur app restart ke baad bhi same rehta hai." />
         <input placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={inputStyle} />
         <input placeholder="Barcode (Auto after save)" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} style={inputStyle} />
         <input type="number" placeholder="Quantity" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} style={inputStyle} />

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { todayDate } from "../utils/storage";
 import { API_BASE } from "../utils/api";
@@ -9,17 +9,24 @@ function Quotation() {
   const [items, setItems] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editingItemId, setEditingItemId] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [signature, setSignature] = useState(() => {
+    try { return localStorage.getItem("vaishnavQuotationSignature") || ""; } catch { return ""; }
+  });
+  const signatureCanvasRef = useRef(null);
+  const signatureDrawingRef = useRef(false);
   const [itemForm, setItemForm] = useState({ desc: "", qty: "", rate: "" });
   const [form, setForm] = useState({ quotationNumber: `Q-${Date.now().toString().slice(-5)}`, quotationDate: todayDate(), customerName: "", mobileNumber: "", vehicleNumber: "", note: "Quotation valid for 7 days." });
 
   const loadQuotations = async () => {
     const response = await fetch(`${API_BASE}/quotations`);
+    if (!response.ok) throw new Error(`Quotations load nahi hue (${response.status})`);
     const data = await response.json();
     setQuotations(Array.isArray(data) ? data : []);
   };
 
   useEffect(() => {
-    loadQuotations();
+    loadQuotations().catch((error) => console.error(error));
   }, []);
 
   useEffect(() => {
@@ -47,14 +54,75 @@ function Quotation() {
 
   const saveQuotation = async () => {
     if (!form.customerName || items.length === 0) return alert("Customer aur item add karo.");
-    const response = await fetch(editingId ? `${API_BASE}/quotations/${editingId}` : `${API_BASE}/quotations`, {
-      method: editingId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, itemsJson: JSON.stringify(items), totalAmount })
-    });
-    if (!response.ok) return alert("Quotation save nahi hua.");
-    await loadQuotations();
-    alert(editingId ? "Quotation update ho gaya." : "Quotation database me save ho gaya.");
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const response = await fetch(editingId ? `${API_BASE}/quotations/${editingId}` : `${API_BASE}/quotations`, {
+        method: editingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, itemsJson: JSON.stringify(items), totalAmount, signatureData: signature || null })
+      });
+      if (!response.ok) {
+        const details = await response.text();
+        throw new Error(details || `Server ne save reject kiya (${response.status})`);
+      }
+      const saved = await response.json();
+      if (saved?.id) setEditingId(saved.id);
+      await loadQuotations();
+      alert(editingId ? "Quotation update ho gaya." : "Quotation database me save ho gaya.");
+    } catch (error) {
+      alert(`Quotation save nahi hua: ${error.message}. Internet/backend connection check karke dobara try karein.`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const startSignature = (event) => {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    signatureDrawingRef.current = true;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    canvas.setPointerCapture(event.pointerId);
+  };
+
+  const drawSignature = (event) => {
+    if (!signatureDrawingRef.current) return;
+    const canvas = signatureCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    ctx.lineTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    ctx.stroke();
+  };
+
+  const finishSignature = () => {
+    if (!signatureDrawingRef.current) return;
+    signatureDrawingRef.current = false;
+    const image = signatureCanvasRef.current?.toDataURL("image/png") || "";
+    setSignature(image);
+    try { localStorage.setItem("vaishnavQuotationSignature", image); } catch { alert("Signature is browser me save nahi ho paya."); }
+  };
+
+  const clearSignature = () => {
+    const canvas = signatureCanvasRef.current;
+    if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    setSignature("");
+    try { localStorage.removeItem("vaishnavQuotationSignature"); } catch { /* storage may be unavailable */ }
+  };
+
+  const sendWhatsApp = () => {
+    const cleanMobile = String(form.mobileNumber || "").replace(/\D/g, "");
+    if (!cleanMobile) return alert("WhatsApp bhejne ke liye customer ka mobile number bharein.");
+    const phone = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
+    const itemLines = items.map((item, index) => `${index + 1}. ${item.desc} - Qty ${item.qty} x Rs. ${item.rate} = Rs. ${item.qty * item.rate}`).join("\n");
+    const message = ["VAISHNAV CAR WASH AND ACCESSORIES", `Quotation: ${form.quotationNumber}`, `Date: ${form.quotationDate}`, `Customer: ${form.customerName}`, `Vehicle: ${form.vehicleNumber || "-"}`, "", itemLines, "", `Total: Rs. ${totalAmount}/-`, form.note || "", "\nQuotation PDF ke liye app me Print par click karke Save as PDF karein, phir WhatsApp chat me attach karein."].filter(Boolean).join("\n");
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   };
 
   const loadQuotation = (quotation) => {
@@ -67,6 +135,10 @@ function Quotation() {
       vehicleNumber: quotation.vehicleNumber || "",
       note: quotation.note || ""
     });
+    if (quotation.signatureData) {
+      setSignature(quotation.signatureData);
+      try { localStorage.setItem("vaishnavQuotationSignature", quotation.signatureData); } catch { /* storage may be unavailable */ }
+    }
     try {
       setItems(JSON.parse(quotation.itemsJson || "[]"));
     } catch {
@@ -111,9 +183,16 @@ function Quotation() {
           <input type="number" placeholder="Rate" value={itemForm.rate} onChange={(e) => setItemForm({ ...itemForm, rate: e.target.value })} style={inputStyle} />
           <button style={primaryBtn}>{editingItemId ? "Update Item" : "Add Item"}</button>
         </form>
-        <button onClick={saveQuotation} style={primaryBtn}>{editingId ? "Update Quotation" : "Save Quotation"}</button>
+        <button onClick={saveQuotation} disabled={isSaving} style={{ ...primaryBtn, opacity: isSaving ? 0.65 : 1 }}>{isSaving ? "Saving..." : editingId ? "Update Quotation" : "Save Quotation"}</button>
         <button onClick={newQuotation} style={secondaryBtn}>New</button>
         <button onClick={() => window.print()} style={secondaryBtn}>Print</button>
+        <button onClick={sendWhatsApp} style={whatsAppBtn}>WhatsApp Send</button>
+        <div style={signaturePanel}>
+          <strong>Apna signature yahan draw karein (touch ya mouse). Ye isi browser me save rahega:</strong>
+          <canvas ref={signatureCanvasRef} width="500" height="120" aria-label="Draw signature" style={signatureCanvas} onPointerDown={startSignature} onPointerMove={drawSignature} onPointerUp={finishSignature} onPointerCancel={finishSignature} />
+          <button type="button" onClick={clearSignature} style={secondaryBtn}>Clear Signature</button>
+          <span style={{ color: signature ? "#15803d" : "#64748b", marginLeft: 8 }}>{signature ? "Signature saved" : "Signature add nahi kiya"}</span>
+        </div>
         {editingId && <button onClick={() => deleteQuotation({ id: editingId, quotationNumber: form.quotationNumber })} style={dangerBtn}>Delete This Quotation</button>}
         {quotations.length > 0 && (
           <div style={historyBox}>
@@ -138,7 +217,10 @@ function Quotation() {
         </table>
         <div style={totalBox}>Total: Rs. {totalAmount}/-</div>
         <p style={noteStyle}>{form.note}</p>
-        <div style={{ textAlign: "right", marginTop: "45px" }}>Authorised Signature</div>
+        <div style={{ textAlign: "right", marginTop: "45px", minHeight: 90 }}>
+          {signature && <img src={signature} alt="Authorised signature" style={{ display: "block", width: 180, height: 72, objectFit: "contain", marginLeft: "auto" }} />}
+          <div>Authorised Signature</div>
+        </div>
       </div>
     </div>
   );
@@ -168,5 +250,8 @@ const noteStyle = { marginTop: "18px", color: "#334155", fontWeight: "bold" };
 const itemActions = { float: "right", display: "inline-flex", gap: "6px" };
 const miniBtn = { border: "1px solid #0f2963", background: "#fff", color: "#0f2963", borderRadius: "4px", cursor: "pointer" };
 const miniDangerBtn = { border: "none", background: "#dc2626", color: "#fff", borderRadius: "4px", cursor: "pointer" };
+const whatsAppBtn = { ...primaryBtn, background: "#128c7e" };
+const signaturePanel = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8 };
+const signatureCanvas = { display: "block", width: "min(100%, 500px)", height: 120, background: "#fff", border: "1px dashed #94a3b8", borderRadius: 6, touchAction: "none", cursor: "crosshair" };
 
 export default Quotation;

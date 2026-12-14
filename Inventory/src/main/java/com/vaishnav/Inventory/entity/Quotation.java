@@ -19,8 +19,11 @@ public class Quotation {
     private String mobileNumber;
     private String vehicleNumber;
 
-    @Column(length = 4000)
+    @Column(columnDefinition = "TEXT")
     private String itemsJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String signatureData;
 
     private Double totalAmount;
     private String note;

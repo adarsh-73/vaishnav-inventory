@@ -34,6 +34,7 @@ public class QuotationController {
         existing.setMobileNumber(quotation.getMobileNumber());
         existing.setVehicleNumber(quotation.getVehicleNumber());
         existing.setItemsJson(quotation.getItemsJson());
+        existing.setSignatureData(quotation.getSignatureData());
         existing.setTotalAmount(quotation.getTotalAmount());
         existing.setNote(quotation.getNote());
         return quotationRepository.save(existing);

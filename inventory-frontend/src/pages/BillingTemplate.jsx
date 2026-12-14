@@ -286,9 +286,11 @@ export default function VaishnavFinalInvoice() {
       throw new Error(errorText || "Invoice save failed");
     }
 
-    await loadBackendProducts();
-    await loadInvoiceHistory();
-    return response.json();
+    const savedInvoice = await response.json();
+    // Saving the invoice is complete at this point. Refresh the supporting
+    // lists in the background so a slow read request cannot delay confirmation.
+    void Promise.all([loadBackendProducts(), loadInvoiceHistory()]);
+    return savedInvoice;
   };
 
   const handleSaveBill = async () => {
