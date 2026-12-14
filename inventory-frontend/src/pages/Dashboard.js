@@ -30,10 +30,12 @@ function Dashboard() {
   const load = useCallback(async () => {
     const fallback = readDashboardCache();
     const results = await Promise.allSettled([
-      apiRequest("/products/options", { timeoutMs: 5000 }),
-      apiRequest(`/daily-book/month?month=${getCurrentMonthKey()}`, { timeoutMs: 5000 }),
-      apiRequest(`/invoices/month?month=${getCurrentMonthKey()}&limit=500`, { timeoutMs: 8000 }),
-      apiRequest("/dashboard/summary", { timeoutMs: 8000 })
+      // Render's free backend can take 50+ seconds to wake; shorter timeouts made
+      // the dashboard silently fall back to empty/cached counts and totals.
+      apiRequest("/products/options", { timeoutMs: 60000 }),
+      apiRequest(`/daily-book/month?month=${getCurrentMonthKey()}`, { timeoutMs: 60000 }),
+      apiRequest(`/invoices/month?month=${getCurrentMonthKey()}&limit=500`, { timeoutMs: 60000 }),
+      apiRequest("/dashboard/summary", { timeoutMs: 60000 })
     ]);
     const nextData = {
       products: results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : fallback.products,
