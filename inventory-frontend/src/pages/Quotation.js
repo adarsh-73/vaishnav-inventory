@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { todayDate } from "../utils/storage";
 import { API_BASE } from "../utils/api";
+import { createInvoicePdf } from "../utils/invoicePdf";
 
 function Quotation() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,13 +117,49 @@ function Quotation() {
     try { localStorage.removeItem("vaishnavQuotationSignature"); } catch { /* storage may be unavailable */ }
   };
 
-  const sendWhatsApp = () => {
+  const createQuotationPdfFile = async () => {
+    const pdf = await createInvoicePdf("quotation-print-sheet");
+    const filename = `${form.quotationNumber || "quotation"}.pdf`;
+    return new File([pdf.output("blob")], filename, { type: "application/pdf" });
+  };
+
+  const downloadQuotationPdf = (pdfFile) => {
+    const downloadUrl = URL.createObjectURL(pdfFile);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = pdfFile.name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  };
+
+  const handleDownloadPdf = async () => {
+    try {
+      downloadQuotationPdf(await createQuotationPdfFile());
+    } catch (error) {
+      alert(`Quotation PDF nahi bana: ${error.message}`);
+    }
+  };
+
+  const sendWhatsApp = async () => {
     const cleanMobile = String(form.mobileNumber || "").replace(/\D/g, "");
     if (!cleanMobile) return alert("WhatsApp bhejne ke liye customer ka mobile number bharein.");
     const phone = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
     const itemLines = items.map((item, index) => `${index + 1}. ${item.desc} - Qty ${item.qty} x Rs. ${item.rate} = Rs. ${item.qty * item.rate}`).join("\n");
-    const message = ["VAISHNAV CAR WASH AND ACCESSORIES", `Quotation: ${form.quotationNumber}`, `Date: ${form.quotationDate}`, `Customer: ${form.customerName}`, `Vehicle: ${form.vehicleNumber || "-"}`, "", itemLines, "", `Total: Rs. ${totalAmount}/-`, form.note || "", "\nQuotation PDF ke liye app me Print par click karke Save as PDF karein, phir WhatsApp chat me attach karein."].filter(Boolean).join("\n");
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+    const message = ["VAISHNAV CAR WASH AND ACCESSORIES", `Quotation: ${form.quotationNumber}`, `Date: ${form.quotationDate}`, `Customer: ${form.customerName}`, `Vehicle: ${form.vehicleNumber || "-"}`, "", itemLines, "", `Total: Rs. ${totalAmount}/-`, form.note || ""].filter(Boolean).join("\n");
+    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+    try {
+      const pdfFile = await createQuotationPdfFile();
+      if (navigator.canShare?.({ files: [pdfFile] }) && navigator.share) {
+        await navigator.share({ files: [pdfFile], title: `${form.quotationNumber} Quotation PDF`, text: message });
+        return;
+      }
+      downloadQuotationPdf(pdfFile);
+      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      alert("Quotation PDF download ho gaya. WhatsApp chat me PDF attach karke bhejein.");
+    } catch (error) {
+      alert(`Quotation PDF nahi bana: ${error.message}`);
+    }
   };
 
   const loadQuotation = (quotation) => {
@@ -185,6 +222,7 @@ function Quotation() {
         </form>
         <button onClick={saveQuotation} disabled={isSaving} style={{ ...primaryBtn, opacity: isSaving ? 0.65 : 1 }}>{isSaving ? "Saving..." : editingId ? "Update Quotation" : "Save Quotation"}</button>
         <button onClick={newQuotation} style={secondaryBtn}>New</button>
+        <button onClick={handleDownloadPdf} style={secondaryBtn}>Download PDF</button>
         <button onClick={() => window.print()} style={secondaryBtn}>Print</button>
         <button onClick={sendWhatsApp} style={whatsAppBtn}>WhatsApp Send</button>
         <div style={signaturePanel}>
@@ -206,7 +244,7 @@ function Quotation() {
         )}
       </div>
 
-      <div style={quoteSheet}>
+      <div id="quotation-print-sheet" style={quoteSheet}>
         <div style={quoteHeader}>
           <div style={brandLockup}><div style={logoMark}>V</div><div><h1 style={{ margin: 0, color: "#0f2963", letterSpacing: "2px" }}>VAISHNAV</h1><strong>CAR WASH AND ACCESSORIES</strong><div style={goldText}>Premium wash, polish and accessories</div></div></div>
           <div style={{ textAlign: "right" }}><h2 style={quoteTitle}>QUOTATION</h2><div>No: {form.quotationNumber}</div><div>Date: {form.quotationDate}</div></div>
