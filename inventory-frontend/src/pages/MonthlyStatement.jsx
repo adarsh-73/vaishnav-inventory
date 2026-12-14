@@ -14,11 +14,13 @@ function MonthlyStatement() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const requestedMonth = normalizeMonthKey(monthKey);
       const [productsData, dailyBookData, invoicesData] = await Promise.all([
         apiRequest("/products/options"),
-        apiRequest(`/daily-book/month?month=${monthKey}`),
-        apiRequest(`/invoices/month?month=${monthKey}&limit=500`)
+        apiRequest(`/daily-book/month?month=${requestedMonth}`),
+        apiRequest(`/invoices/month?month=${requestedMonth}&limit=500`)
       ]);
+      if (requestedMonth !== monthKey) setMonthKey(requestedMonth);
       setProducts(Array.isArray(productsData) ? productsData : []);
       setDailyBook(Array.isArray(dailyBookData) ? dailyBookData : []);
       setInvoices(Array.isArray(invoicesData) ? invoicesData : []);
@@ -56,7 +58,7 @@ function MonthlyStatement() {
         </div>
         <div style={controlBox}>
           <label style={labelStyle}>Select Month</label>
-          <input type="month" value={monthKey} onChange={(event) => setMonthKey(event.target.value)} style={monthInput} />
+          <input type="month" value={monthKey} onChange={(event) => setMonthKey(normalizeMonthKey(event.target.value))} style={monthInput} />
           <button type="button" onClick={load} style={refreshBtn}>{loading ? "Loading..." : "Refresh"}</button>
         </div>
       </section>
@@ -141,6 +143,12 @@ function formatMoney(value) {
 
 function formatDate(value) {
   return String(value || "").slice(0, 10) || "-";
+}
+
+function normalizeMonthKey(value) {
+  const match = String(value || "").match(/^(\d{4})-(\d{1,2})$/);
+  if (!match) return value;
+  return `${match[1]}-${match[2].padStart(2, "0")}`;
 }
 
 const pageStyle = { padding: "28px", background: "#eef2f6", minHeight: "100vh", color: "#0f172a" };

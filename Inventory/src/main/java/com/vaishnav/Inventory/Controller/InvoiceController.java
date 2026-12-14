@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.function.Function;
@@ -59,7 +60,7 @@ public class InvoiceController {
     @GetMapping("/month")
     public List<Invoice> getMonthInvoices(@RequestParam String month,
                                           @RequestParam(defaultValue = "300") int limit) {
-        LocalDate monthStart = java.time.YearMonth.parse(month).atDay(1);
+        LocalDate monthStart = parseMonth(month).atDay(1);
         LocalDateTime start = monthStart.atStartOfDay();
         LocalDateTime end = monthStart.plusMonths(1).atStartOfDay();
         List<Long> ids = invoiceRepository.findMonthIds(start, end, PageRequest.of(0, safeLimit(limit)));
@@ -137,5 +138,18 @@ public class InvoiceController {
 
     private int safeLimit(int limit) {
         return Math.max(1, Math.min(limit, 500));
+    }
+
+    private YearMonth parseMonth(String value) {
+        try {
+            String[] parts = value == null ? new String[0] : value.trim().split("-", -1);
+            if (parts.length != 2) throw new IllegalArgumentException();
+            return YearMonth.of(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+        } catch (RuntimeException exception) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Month must be in YYYY-MM format"
+            );
+        }
     }
 }

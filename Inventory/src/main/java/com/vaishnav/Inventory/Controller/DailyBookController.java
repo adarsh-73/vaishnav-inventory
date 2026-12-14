@@ -11,6 +11,8 @@ import java.util.List;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.YearMonth;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/daily-book")
@@ -38,7 +40,7 @@ public class DailyBookController {
 
     @GetMapping("/month")
     public List<DailyBookEntry> getMonthEntries(@RequestParam String month) {
-        YearMonth yearMonth = YearMonth.parse(month);
+        YearMonth yearMonth = parseMonth(month);
         LocalDate start = yearMonth.atDay(1);
         return dailyBookEntryRepository
                 .findByEntryDateGreaterThanEqualAndEntryDateLessThanOrderByEntryDateDesc(start, start.plusMonths(1));
@@ -81,5 +83,15 @@ public class DailyBookController {
 
     private int safeSize(int size) {
         return Math.max(1, Math.min(size, 500));
+    }
+
+    private YearMonth parseMonth(String value) {
+        try {
+            String[] parts = value == null ? new String[0] : value.trim().split("-", -1);
+            if (parts.length != 2) throw new IllegalArgumentException();
+            return YearMonth.of(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Month must be in YYYY-MM format");
+        }
     }
 }
