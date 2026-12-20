@@ -107,7 +107,7 @@ function Dashboard() {
           <VaishnavLogo />
           <div>
             <div style={eyebrowStyle}>Premium Detailing Studio</div>
-            <h1 style={titleStyle}>Vaishnav Car Wash And Accessories</h1>
+            <h1 style={titleStyle}>Vaishnav Car Point</h1>
             <div style={subtitleStyle}>Current month: {report.monthLabel}. Old month statement alag se dekh sakte hain.</div>
           </div>
         </div>

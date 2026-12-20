@@ -136,7 +136,7 @@ export default function VaishnavFinalInvoice() {
   const qrData = useMemo(() => {
     const params = new URLSearchParams({
       pa: upiId.trim(),
-      pn: "Vaishnav Car Wash And Accessories",
+      pn: "Vaishnav Car Point",
       cu: "INR",
       tn: `Bill ${billNo || ""}`.trim()
     });
@@ -178,7 +178,7 @@ export default function VaishnavFinalInvoice() {
     ).join("\n");
 
     return [
-      "VAISHNAV CAR WASH AND ACCESSORIES",
+      "VAISHNAV CAR POINT",
       `Bill No: ${billNo || "-"}`,
       `Date: ${billDate || "-"}`,
       `Customer: ${customerName || "-"}`,
@@ -749,7 +749,7 @@ export default function VaishnavFinalInvoice() {
 
           <div style={styles.headerCenterText}>
             <h1 style={styles.mainTitleHeader}>VAISHNAV</h1>
-            <h2 style={styles.subTitleServicesHeader}>CAR WASH AND ACCESSORIES</h2>
+            <h2 style={styles.subTitleServicesHeader}>CAR POINT</h2>
             <div style={styles.lineSpacerContainer}>
               <div style={styles.slimBlueLine}></div>
               <div style={styles.diamondCrest}>♦❖♦</div>
@@ -939,7 +939,7 @@ export default function VaishnavFinalInvoice() {
         <div style={styles.solidNavyIdentityRibbonFooterStripBar}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
             <span style={{ fontSize: '9px', color: '#94A3B8' }}>Thank you for choosing</span>
-            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#FFFFFF' }}>Vaishnav Car Wash and Accessories.</span>
+            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#FFFFFF' }}>Vaishnav Car Point.</span>
             <span style={{ fontSize: '9px', color: '#94A3B8' }}>We value your trust.</span>
           </div>
           <div style={styles.footerCenterVisitEmphasisText}>

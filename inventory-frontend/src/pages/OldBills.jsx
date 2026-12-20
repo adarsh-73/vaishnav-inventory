@@ -265,7 +265,7 @@ function OldBills() {
     ).join("\n");
 
     return [
-      "VAISHNAV CAR WASH AND ACCESSORIES",
+      "VAISHNAV CAR POINT",
       `Bill No: ${selectedInvoice.invoiceNumber || "-"}`,
       `Date: ${formatDate(selectedInvoice.invoiceDate || selectedInvoice.createdDate)}`,
       `Customer: ${selectedInvoice.customer?.customerName || "-"}`,
@@ -924,7 +924,7 @@ function OldBills() {
           <div style={sheetHeader}>
             <div>
               <div style={brandTitle}>VAISHNAV</div>
-              <div style={brandSub}>CAR WASH AND ACCESSORIES</div>
+              <div style={brandSub}>CAR POINT</div>
             </div>
             <div style={{ textAlign: "right" }}>
               <div style={billTitle}>INVOICE</div>
