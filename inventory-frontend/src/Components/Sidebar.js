@@ -23,8 +23,7 @@ function Sidebar() {
           <div style={logoRibbon}>DETAILING</div>
         </div>
         <div>
-          <div style={brandName}>VAISHNAV</div>
-          <div style={brandSub}>Motors</div>
+          <div style={brandName}>VAISHNAV MOTORS</div>
         </div>
       </div>
 
@@ -119,18 +118,11 @@ const logoRibbon = {
 
 const brandName = {
   color: "#ffffff",
-  fontSize: "22px",
+  fontSize: "16px",
   fontWeight: "900",
-  letterSpacing: "1.2px",
+  letterSpacing: "0.5px",
   lineHeight: 1,
-};
-
-const brandSub = {
-  color: "#f9d989",
-  fontSize: "12px",
-  fontWeight: "700",
-  lineHeight: 1.35,
-  marginTop: "6px",
+  whiteSpace: "nowrap",
 };
 
 const menuListStyle = {

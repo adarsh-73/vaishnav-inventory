@@ -748,8 +748,7 @@ export default function VaishnavFinalInvoice() {
           </div>
 
           <div style={styles.headerCenterText}>
-            <h1 style={styles.mainTitleHeader}>VAISHNAV</h1>
-            <h2 style={styles.subTitleServicesHeader}>MOTORS</h2>
+            <h1 style={styles.mainTitleHeader}>VAISHNAV MOTORS</h1>
             <div style={styles.lineSpacerContainer}>
               <div style={styles.slimBlueLine}></div>
               <div style={styles.diamondCrest}>♦❖♦</div>
@@ -1055,7 +1054,7 @@ const styles = {
   screenBillSheet: { minHeight: '297mm', height: 'auto', overflow: 'visible', marginBottom: '50px' },
   headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: '108px' },
   headerCenterText: { flexGrow: 1, textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' },
-  mainTitleHeader: { fontSize: '50px', fontWeight: '900', color: '#0F2963', margin: '0', letterSpacing: '3px', fontFamily: '"Impact", Arial, sans-serif' },
+  mainTitleHeader: { fontSize: '34px', fontWeight: '900', color: '#0F2963', margin: '0', letterSpacing: '1px', whiteSpace: 'nowrap', fontFamily: '"Impact", Arial, sans-serif' },
   subTitleServicesHeader: { fontSize: '15px', fontWeight: 'bold', color: '#9C742A', margin: '4px 0 0 0', letterSpacing: '0.5px' },
   lineSpacerContainer: { display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '4px auto', width: '80%' },
   slimBlueLine: { flexGrow: 1, height: '1px', backgroundColor: '#0F2963' },

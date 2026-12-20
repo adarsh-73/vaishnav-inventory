@@ -923,8 +923,7 @@ function OldBills() {
         <div id="old-bill-print-sheet" style={sheetStyle}>
           <div style={sheetHeader}>
             <div>
-              <div style={brandTitle}>VAISHNAV</div>
-              <div style={brandSub}>MOTORS</div>
+              <div style={brandTitle}>VAISHNAV MOTORS</div>
             </div>
             <div style={{ textAlign: "right" }}>
               <div style={billTitle}>INVOICE</div>
@@ -1157,8 +1156,7 @@ const returnStatusText = { color: "#92400e", fontWeight: "900", marginTop: "4px"
 const returnedText = { fontSize: "12px", color: "#92400e", marginTop: "5px", fontWeight: "900" };
 const sheetStyle = { width: "210mm", minHeight: "297mm", background: "white", margin: "0 auto", padding: "16mm", boxSizing: "border-box", border: "1.5px solid #0f2963", outline: "4px double #c49a45", outlineOffset: "-8px", boxShadow: "0 8px 24px rgba(0,0,0,0.08)", color: "#0f172a" };
 const sheetHeader = { display: "flex", justifyContent: "space-between", borderBottom: "3px solid #0f2963", paddingBottom: "14px", marginBottom: "18px" };
-const brandTitle = { color: "#0f2963", fontSize: "42px", fontWeight: "900", letterSpacing: "2px" };
-const brandSub = { color: "#9c742a", fontWeight: "900", letterSpacing: "1px" };
+const brandTitle = { color: "#0f2963", fontSize: "32px", fontWeight: "900", letterSpacing: "1px", whiteSpace: "nowrap" };
 const billTitle = { color: "#0f2963", fontSize: "28px", fontWeight: "900" };
 const metaGrid = { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", marginBottom: "18px" };
 const tableStyle = { width: "100%", borderCollapse: "collapse" };
