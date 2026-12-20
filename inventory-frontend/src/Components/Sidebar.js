@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { FaCarSide } from "react-icons/fa";
 
 const navItems = [
   { to: "/", icon: "D", label: "Dashboard" },
@@ -18,7 +19,7 @@ function Sidebar() {
       <div className="sidebar-brand" style={brandBox}>
         <div style={logoShell}>
           <div style={logoRing}>
-            <div style={logoLetter}>V</div>
+            <div style={logoLetter}><FaCarSide size={29} /></div>
           </div>
           <div style={logoRibbon}>DETAILING</div>
         </div>

@@ -5,6 +5,7 @@ import { API_BASE, getInvoiceBusinessCategory, getInvoiceCategoryTotals, inferIn
 import { printInvoiceElement } from '../utils/printInvoice';
 import { createInvoicePdf } from '../utils/invoicePdf';
 import { QRCodeSVG } from 'qrcode.react';
+import { FaCarSide } from 'react-icons/fa';
 
 export default function VaishnavFinalInvoice() {
   const navigate = useNavigate();
@@ -741,7 +742,7 @@ export default function VaishnavFinalInvoice() {
         <div style={styles.headerRow}>
           <div style={{ width: '130px', display: 'flex', justifyContent: 'center' }}>
             <div style={styles.printSafeLogo}>
-              <div style={styles.printSafeLogoInner}>V</div>
+              <div style={styles.printSafeLogoInner}><FaCarSide /></div>
               <div style={styles.printSafeLogoTop}>PREMIUM</div>
               <div style={styles.printSafeLogoBottom}>DETAILING</div>
             </div>
@@ -766,7 +767,7 @@ export default function VaishnavFinalInvoice() {
             <div style={styles.premiumBadgePanel}>
               <div style={styles.premiumBadgeTop}>PREMIUM</div>
               <div style={styles.premiumBadgeCircle}>
-                <div style={styles.premiumBadgeInner}>V</div>
+                <div style={styles.premiumBadgeInner}><FaCarSide /></div>
               </div>
               <div style={styles.premiumBadgeMain}>DETAILING STUDIO</div>
               <div style={styles.premiumBadgeSub}>WASH • POLISH • ACCESSORIES</div>
@@ -815,7 +816,7 @@ export default function VaishnavFinalInvoice() {
 
         {/* DATA TABLE */}
         <div style={styles.tableBorderBoxContainerFrame}>
-          <div style={styles.tableCenterWatermarkBg}>V</div>
+          <div style={styles.tableCenterWatermarkBg}><FaCarSide /></div>
           <table style={styles.ledgerMainTableElement}>
             <thead>
               <tr style={styles.tableHeaderRowBackgroundStrip}>
