@@ -145,7 +145,7 @@ function Quotation() {
     if (!cleanMobile) return alert("WhatsApp bhejne ke liye customer ka mobile number bharein.");
     const phone = cleanMobile.length === 10 ? `91${cleanMobile}` : cleanMobile;
     const itemLines = items.map((item, index) => `${index + 1}. ${item.desc} - Qty ${item.qty} x Rs. ${item.rate} = Rs. ${item.qty * item.rate}`).join("\n");
-    const message = ["VAISHNAV CAR POINT", `Quotation: ${form.quotationNumber}`, `Date: ${form.quotationDate}`, `Customer: ${form.customerName}`, `Vehicle: ${form.vehicleNumber || "-"}`, "", itemLines, "", `Total: Rs. ${totalAmount}/-`, form.note || ""].filter(Boolean).join("\n");
+    const message = ["VAISHNAV MOTORS", `Quotation: ${form.quotationNumber}`, `Date: ${form.quotationDate}`, `Customer: ${form.customerName}`, `Vehicle: ${form.vehicleNumber || "-"}`, "", itemLines, "", `Total: Rs. ${totalAmount}/-`, form.note || ""].filter(Boolean).join("\n");
     const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 
     try {
@@ -246,7 +246,7 @@ function Quotation() {
 
       <div id="quotation-print-sheet" style={quoteSheet}>
         <div style={quoteHeader}>
-          <div style={brandLockup}><div style={logoMark}>V</div><div><h1 style={{ margin: 0, color: "#0f2963", letterSpacing: "2px" }}>VAISHNAV</h1><strong>CAR POINT</strong><div style={goldText}>Premium wash, polish and accessories</div></div></div>
+          <div style={brandLockup}><div style={logoMark}>V</div><div><h1 style={{ margin: 0, color: "#0f2963", letterSpacing: "2px" }}>VAISHNAV</h1><strong>MOTORS</strong><div style={goldText}>Premium wash, polish and accessories</div></div></div>
           <div style={{ textAlign: "right" }}><h2 style={quoteTitle}>QUOTATION</h2><div>No: {form.quotationNumber}</div><div>Date: {form.quotationDate}</div></div>
         </div>
         <div style={metaGrid}><div><strong>Customer:</strong> {form.customerName}</div><div><strong>Mobile:</strong> {form.mobileNumber}</div><div><strong>Vehicle:</strong> {form.vehicleNumber}</div></div>

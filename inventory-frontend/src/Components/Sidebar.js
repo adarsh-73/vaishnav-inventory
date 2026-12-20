@@ -24,7 +24,7 @@ function Sidebar() {
         </div>
         <div>
           <div style={brandName}>VAISHNAV</div>
-          <div style={brandSub}>Car Point</div>
+          <div style={brandSub}>Motors</div>
         </div>
       </div>
 

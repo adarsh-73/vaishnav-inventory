@@ -156,7 +156,7 @@ function LoginGate({ onUnlock }) {
       <form className="login-card" onSubmit={handleSubmit}>
         <div className="login-logo">V</div>
         <h1>VAISHNAV</h1>
-        <p>Car Point</p>
+        <p>Motors</p>
         <input
           type="password"
           placeholder="App password"
