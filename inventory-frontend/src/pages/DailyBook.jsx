@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { todayDate } from "../utils/storage";
 import { apiRequest, isWashingEntry } from "../utils/api";
@@ -10,6 +10,8 @@ function DailyBook() {
   const [expenseRows, setExpenseRows] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const saveInProgress = useRef(false);
   const [form, setForm] = useState({ entryDate: todayDate(), entryType: "expense", incomeCategory: "service", partyName: "", note: "", amount: "", paymentStatus: "paid" });
   const [expenseFilters, setExpenseFilters] = useState({ month: currentMonthKey(), category: "", search: "" });
   const activeType = searchParams.get("type") || "";
@@ -170,18 +172,24 @@ function DailyBook() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (saveInProgress.current) return;
     if (!form.partyName || !form.amount) return alert("Name aur amount bharna zaroori hai.");
     const payload = { ...form, amount: Number(form.amount) };
+    saveInProgress.current = true;
+    setSaving(true);
     try {
       await apiRequest(editingId ? `/daily-book/${editingId}` : "/daily-book", {
-      method: editingId ? "PUT" : "POST",
-      body: JSON.stringify(payload)
+        method: editingId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+        timeoutMs: 120000
       });
       resetForm();
-      loadEntries(activeType === "udhar");
-      loadExpenseRows();
+      Promise.allSettled([loadEntries(activeType === "udhar"), loadExpenseRows()]);
     } catch (error) {
-      alert(`Daily book save nahi hua: ${error.message}`);
+      alert(`Save ka response confirm nahi hua. Dobara save karne se pehle entries check karein. ${error.message}`);
+    } finally {
+      saveInProgress.current = false;
+      setSaving(false);
     }
   };
 
@@ -258,7 +266,7 @@ function DailyBook() {
         <input placeholder="Name / Party" value={form.partyName} onChange={(e) => setForm({ ...form, partyName: e.target.value })} style={inputStyle} />
         <input placeholder="Note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} style={inputStyle} />
         <input type="number" placeholder="Amount" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} style={inputStyle} />
-        <button style={primaryBtn}>{editingId ? "Update Entry" : "Add Entry"}</button>
+        <button disabled={saving} style={primaryBtn}>{saving ? "Saving..." : editingId ? "Update Entry" : "Add Entry"}</button>
         {editingId && <button type="button" onClick={resetForm} style={secondaryBtn}>Cancel</button>}
       </form>
       <div style={panelStyle}>

@@ -9,26 +9,27 @@ function resolveApiBase() {
 export const API_BASE = resolveApiBase();
 
 export async function apiRequest(path, options = {}) {
-  const { timeoutMs = 12000, ...fetchOptions } = options;
+  const { timeoutMs = 60000, ...fetchOptions } = options;
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
-
-  const response = await fetch(`${API_BASE}${path}`, {
+  const timeoutId = timeoutMs > 0 ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
     ...fetchOptions,
     signal: fetchOptions.signal || controller.signal,
     headers: {
       "Content-Type": "application/json",
       ...(fetchOptions.headers || {})
     }
-  }).finally(() => window.clearTimeout(timeoutId));
-
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Backend request failed");
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(text || "Backend request failed");
+    return text ? JSON.parse(text) : null;
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Server response mein der ho rahi hai. Dobara try karein.");
+    throw error;
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
   }
-
-  const text = await response.text();
-  return text ? JSON.parse(text) : null;
 }
 
 export function isWashingEntry(entry) {
