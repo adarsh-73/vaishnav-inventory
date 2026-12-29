@@ -5,6 +5,7 @@ const navItems = [
   { to: "/", icon: "D", label: "Dashboard" },
   { to: "/billing", icon: "B", label: "Billing", preload: () => import("../pages/BillingPage") },
   { to: "/products", icon: "P", label: "Products", preload: () => import("../pages/Product") },
+  { to: "/rate-list", icon: "R", label: "Quick Rate List", preload: () => import("../pages/RateList") },
   { to: "/old-bills", icon: "O", label: "Old Bills", preload: () => import("../pages/OldBills") },
   { to: "/daily-book", icon: "K", label: "Daily Book", preload: () => import("../pages/DailyBook") },
   { to: "/purchase", icon: "S", label: "Purchase", preload: () => import("../pages/Purchase") },

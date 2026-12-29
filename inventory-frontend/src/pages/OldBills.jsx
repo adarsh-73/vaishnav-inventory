@@ -4,6 +4,17 @@ import { API_BASE } from "../utils/api";
 import { printInvoiceElement } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 
+function openDueReminder(row) {
+  const saved = row.kind === "bill" ? row.invoice.customer?.mobileNumber : "";
+  const entered = window.prompt("Customer ka WhatsApp number daalein", saved || "");
+  if (entered === null) return;
+  let phone = entered.replace(/\D/g, "");
+  if (phone.length === 10) phone = `91${phone}`;
+  if (phone.length < 11 || phone.length > 15) return alert("Sahi WhatsApp number daalein.");
+  const message = `Namaste ${row.party} ji, Vaishnav Motors se reminder hai. ${row.kind === "bill" ? `Bill ${row.source} ka ` : "Aapka "}Rs. ${Number(row.amount).toLocaleString("en-IN")} balance pending hai. Kripya payment kar dein. Dhanyavaad, Vaishnav Motors.`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+}
+
 function OldBills() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -739,6 +750,7 @@ function OldBills() {
                     <td style={miniTd}>
                       <button type="button" onClick={() => row.kind === "bill" ? setSelectedInvoice(row.invoice) : navigate("/daily-book")} style={miniEditBtn}>View</button>
                       <button type="button" onClick={() => row.kind === "bill" ? openPaymentForm(row.invoice) : handleMarkDailyBookPaid(row.entry)} style={miniPaidBtn}>Paid</button>
+                      <button type="button" onClick={() => openDueReminder(row)} style={miniEditBtn}>WhatsApp Reminder</button>
                     </td>
                   </tr>
                 ))}

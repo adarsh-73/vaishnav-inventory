@@ -14,6 +14,7 @@ const Attendance = lazy(() => import("./pages/Attendance"));
 const OldBills = lazy(() => import("./pages/OldBills"));
 const MonthlyStatement = lazy(() => import("./pages/MonthlyStatement"));
 const MobileScanner = lazy(() => import("./pages/MobileScanner"));
+const RateList = lazy(() => import("./pages/RateList"));
 
 const APP_PASSWORD = process.env.REACT_APP_APP_PASSWORD || "vaishnav";
 
@@ -120,6 +121,7 @@ function AppLayout() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/products" element={<Products />} />
+            <Route path="/rate-list" element={<RateList />} />
             <Route path="/purchase" element={<Purchase />} />
             <Route path="/billing" element={<BillingPage />} />
             <Route path="/old-bills" element={<OldBills />} />
