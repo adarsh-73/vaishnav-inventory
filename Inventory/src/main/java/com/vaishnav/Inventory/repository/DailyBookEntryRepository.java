@@ -11,6 +11,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface DailyBookEntryRepository extends JpaRepository<DailyBookEntry, Long> {
+    @Query("select e from DailyBookEntry e where lower(e.note) in :notes")
+    List<DailyBookEntry> findInvoiceMirrors(@Param("notes") List<String> notes);
     Optional<DailyBookEntry> findFirstByNoteContainingIgnoreCase(String note);
     List<DailyBookEntry> findByEntryDateGreaterThanEqualAndEntryDateLessThanOrderByEntryDateDesc(
             LocalDate start,

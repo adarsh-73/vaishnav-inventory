@@ -15,4 +15,12 @@ public interface InvoicePaymentRepository extends JpaRepository<InvoicePayment, 
 
     @Query("select coalesce(sum(p.amount), 0) from InvoicePayment p where p.invoice.id = :invoiceId")
     Double sumAmountByInvoiceId(@Param("invoiceId") Long invoiceId);
+
+    interface PaymentSum {
+        Long getInvoiceId();
+        Double getAmount();
+    }
+
+    @Query("select p.invoice.id as invoiceId, sum(p.amount) as amount from InvoicePayment p where p.invoice.id in :ids group by p.invoice.id")
+    List<PaymentSum> sumsForInvoices(@Param("ids") List<Long> ids);
 }

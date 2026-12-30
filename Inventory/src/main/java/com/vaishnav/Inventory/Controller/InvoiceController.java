@@ -4,6 +4,7 @@ import com.vaishnav.Inventory.entity.Invoice;
 import com.vaishnav.Inventory.entity.InvoicePayment;
 import com.vaishnav.Inventory.repository.InvoiceRepository;
 import com.vaishnav.Inventory.service.InvoiceService;
+import com.vaishnav.Inventory.service.PaymentReviewService;
 import com.vaishnav.Inventory.service.InvoiceStorageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +26,19 @@ public class InvoiceController {
 
     @Autowired
     private InvoiceService invoiceService;
+
+    @Autowired
+    private PaymentReviewService paymentReviewService;
+
+    @GetMapping("/payment-review")
+    public PaymentReviewService.Page reviewPayments(@RequestParam(defaultValue = "0") int page) {
+        return paymentReviewService.review(page);
+    }
+
+    @PutMapping("/{id}/payment-review")
+    public void correctPayment(@PathVariable Long id, @RequestBody PaymentReviewService.Correction correction) {
+        paymentReviewService.correct(id, correction);
+    }
 
     @Autowired
     private InvoiceRepository invoiceRepository;

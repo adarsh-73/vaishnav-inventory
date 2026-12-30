@@ -12,6 +12,24 @@ import java.util.Optional;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
+    interface PaymentReviewRow {
+        Long getId();
+        String getInvoiceNumber();
+        Double getTotalAmount();
+        Double getPaidAmount();
+        Double getRemainingAmount();
+        LocalDateTime getInvoiceDate();
+        String getCustomerName();
+    }
+
+    @Query("""
+            select i.id as id, i.invoiceNumber as invoiceNumber, i.totalAmount as totalAmount,
+                   i.paidAmount as paidAmount, i.remainingAmount as remainingAmount,
+                   i.invoiceDate as invoiceDate, c.customerName as customerName
+            from Invoice i left join i.customer c order by i.id desc
+            """)
+    org.springframework.data.domain.Page<PaymentReviewRow> paymentReviewPage(Pageable pageable);
+
     @Override
     @EntityGraph(attributePaths = {"customer", "invoiceItems", "invoiceItems.productInvoiceitem"})
     List<Invoice> findAll();

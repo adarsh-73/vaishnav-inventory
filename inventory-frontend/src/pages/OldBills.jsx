@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { API_BASE } from "../utils/api";
 import { printInvoiceElement } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
+import PaymentReview from "../Components/PaymentReview";
 
 function openDueReminder(row) {
   const saved = row.kind === "bill" ? row.invoice.customer?.mobileNumber : "";
@@ -647,6 +648,10 @@ function OldBills() {
             {isUdharMode ? ` + ${filteredDailyBookUdhar.length} daily-book udhar` : ""}
           </span>
         </div>
+
+        {searchParams.get("udhar") !== "1" && (
+          <PaymentReview />
+        )}
 
         {searchParams.get("udhar") !== "1" && (
           <section style={storagePanel}>
