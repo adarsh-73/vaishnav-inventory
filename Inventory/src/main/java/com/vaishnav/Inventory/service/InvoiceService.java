@@ -348,17 +348,30 @@ public class InvoiceService {
         double totalAmount = Math.max(0, subtotalAmount - discountAmount);
         invoice.setDiscountAmount(discountAmount);
         invoice.setTotalAmount(totalAmount);
-        double recordedPayments = updatingId == null ? 0 : invoicePaymentRepository.sumAmountByInvoiceId(updatingId);
-        if (recordedPayments > totalAmount + 0.005) {
-            throw new RuntimeException("Bill total recorded payments se kam nahi ho sakta");
-        }
         double requestedPaid = invoice.getPaidAmount() == null ? totalAmount : invoice.getPaidAmount();
-        double paidAmount = Math.max(recordedPayments, Math.max(0, requestedPaid));
+        if (!Double.isFinite(requestedPaid) || requestedPaid < 0) {
+            throw new RuntimeException("Paid amount valid hona chahiye");
+        }
+        double paidAmount = Math.max(0, requestedPaid);
         paidAmount = Math.min(paidAmount, totalAmount);
         invoice.setPaidAmount(paidAmount);
         invoice.setRemainingAmount(Math.max(0, totalAmount - paidAmount));
 
         Invoice savedInvoice = invoiceRepository.save(invoice);
+
+        if (updatingId != null) {
+            double recordedPayments = invoicePaymentRepository.sumAmountByInvoiceId(updatingId);
+            double adjustment = Math.round((paidAmount - recordedPayments) * 100.0) / 100.0;
+            if (Math.abs(adjustment) >= 0.01) {
+                InvoicePayment correction = new InvoicePayment();
+                correction.setInvoice(savedInvoice);
+                correction.setAmount(adjustment);
+                correction.setPaymentDate(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+                correction.setPaymentMethod("Adjustment");
+                correction.setNote("Payment balance corrected through bill edit");
+                invoicePaymentRepository.save(correction);
+            }
+        }
 
         if (updatingId == null && paidAmount > 0) {
             InvoicePayment initialPayment = new InvoicePayment();
