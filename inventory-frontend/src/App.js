@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-route
 import Sidebar from "./Components/Sidebar";
 import Dashboard from "./pages/Dashboard";
 import { API_BASE } from "./utils/api";
+import PaymentDetail from "./pages/PaymentDetail";
 
 const Products = lazy(() => import("./pages/Product"));
 const Purchase = lazy(() => import("./pages/Purchase"));
@@ -39,6 +40,8 @@ function App() {
     const timeoutId = window.setTimeout(preloadCorePages, 1200);
     return () => window.clearTimeout(timeoutId);
   }, [isUnlocked]);
+
+  if (window.location.pathname === "/payment-detail") return <PaymentDetail />;
 
   if (!isUnlocked) {
     return <LoginGate onUnlock={() => setIsUnlocked(true)} />;

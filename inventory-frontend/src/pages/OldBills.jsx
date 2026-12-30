@@ -5,6 +5,7 @@ import { printInvoiceElement } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
+import { reminderDetailUrl } from "../utils/paymentReminder";
 
 function DueReminder({ row, dailyEntries, onClose }) {
   const [bills, setBills] = useState([]);
@@ -43,6 +44,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const paymentUri = `upi://pay?${new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
+  const detailUrl = validUpi ? reminderDetailUrl(row.party, bills, upi.trim()) : "";
   async function downloadBanner(share = false) {
     if (!validUpi || !qrRef.current) { setError("Sahi UPI ID daalo."); return; }
     setExporting(true);
@@ -70,16 +72,18 @@ function DueReminder({ row, dailyEntries, onClose }) {
         const sections = bills.map(b => ({ ...b, lines: wrap(b.work || "Work details unavailable", 850) }));
         const contentHeight = sections.reduce((h, b) => h + 100 + b.lines.length * 42, 0);
         canvas.width = 1000; canvas.height = 900 + contentHeight;
-        ctx.fillStyle = "#f1f5f9"; ctx.fillRect(0, 0, 1000, canvas.height);
-        ctx.fillStyle = "#102443"; ctx.fillRect(0, 0, 1000, 190);
-        ctx.fillStyle = "#f6d88d"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
-        ctx.fillStyle = "#ffffff"; ctx.font = "30px sans-serif"; ctx.fillText("PAYMENT REMINDER", 55, 142);
-        ctx.fillStyle = "#102443"; ctx.font = "bold 36px sans-serif"; ctx.fillText(String(row.party || "Customer"), 55, 255, 890);
-        ctx.fillStyle = "#9a3412"; ctx.font = "bold 52px sans-serif"; ctx.fillText(`Total pending  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 55, 325, 890);
+        ctx.fillStyle = "#f5e9d3"; ctx.fillRect(0, 0, 1000, canvas.height);
+        ctx.fillStyle = "#392014"; ctx.fillRect(0, 0, 1000, 190);
+        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
+        ctx.fillStyle = "#f4d48c"; ctx.font = "30px sans-serif"; ctx.fillText("PAYMENT REMINDER", 55, 142);
+        ctx.fillStyle = "#422717"; ctx.font = "bold 36px sans-serif"; ctx.fillText(String(row.party || "Customer"), 55, 255, 890);
+        ctx.fillStyle = "#70451f"; ctx.fillRect(40, 278, 920, 105);
+        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total bill  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
+        ctx.font = "24px sans-serif"; ctx.fillText("Open price for more details (link in message)", 65, 362, 865);
         let y = 390;
         for (const b of sections) {
           ctx.fillStyle = "#ffffff"; ctx.fillRect(40, y - 30, 920, 85 + b.lines.length * 42);
-          ctx.fillStyle = "#102443"; ctx.font = "bold 28px sans-serif";
+          ctx.fillStyle = "#70451f"; ctx.font = "bold 28px sans-serif";
           ctx.fillText(`${b.source}  |  ${String(b.date || "").slice(0, 10)}`, 65, y + 5, 870);
           ctx.font = "30px sans-serif"; ctx.fillStyle = "#334155";
           b.lines.forEach((line, index) => ctx.fillText(line, 65, y + 48 + index * 42, 860));
@@ -89,7 +93,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
         }
         ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
         ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
-        ctx.fillStyle = "#102443"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
+        ctx.fillStyle = "#70451f"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
         ctx.fillText("Scan to pay via UPI", 500, y + 350);
         ctx.font = "24px sans-serif"; ctx.fillText(upi.trim(), 500, y + 387);
         ctx.fillText("Please clear your pending balance. Thank you.", 500, y + 430);
@@ -98,7 +102,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
         const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
         if (share && navigator.canShare?.({ files: [file] })) {
           const detail = bills.map(b => `${b.source}: ${b.work || "Work details unavailable"} | Pending Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n");
-          await navigator.share({ files: [file], text: `Vaishnav Motors Payment Reminder\n${detail}\nTotal pending Rs. ${total.toLocaleString("en-IN")}. Please pay.` });
+          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal bill Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${detailUrl}\n${detail}\nPlease pay your pending balance.` });
           setNotice("Share complete.");
           return;
         }
@@ -114,16 +118,15 @@ function DueReminder({ row, dailyEntries, onClose }) {
     let number = phone.replace(/\D/g, "");
     if (number.length === 10) number = `91${number}`;
     if (number.length < 11 || number.length > 15) { setError("Sahi WhatsApp number daalo."); return; }
-    const details = bills.map(b => `Bill ${b.source} | ${String(b.date || "").slice(0, 10)}\nKaam: ${b.work || "-"}\nPending: Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n\n");
     localStorage.setItem("reminderUpiId", upi.trim());
-    const message = `*VAISHNAV MOTORS*\n*PAYMENT REMINDER*\n\nDear ${row.party},\n\nYour outstanding payment is *Rs. ${total.toLocaleString("en-IN")}*. Please clear your pending balance.\n\n${details}\n\nUPI: ${upi.trim()}\nThank you for choosing Vaishnav Motors.`;
+    const message = `*VAISHNAV MOTORS*\n*PAYMENT REMINDER*\n\nDear ${row.party},\n\n*Total bill  Rs. ${total.toLocaleString("en-IN")}*\nOpen price for more details\n${detailUrl}\n\nPlease clear your pending balance. Thank you.`;
     window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
-      <div style={{ background: "#102443", color: "#f6d88d", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "white" }}>Payment Reminder · {row.party}</div></div>
+      <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
-      {!loading && <div style={{ margin: "14px 0", padding: 14, background: "#fff7ed", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28, color: "#9a3412" }}>₹ {total.toLocaleString("en-IN")}</strong></div>}
+      {!loading && validUpi && <a href={detailUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10, textDecoration: "none" }}><div>Total bill</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Open price for more details →</div></a>}
       <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
       {!loading && validUpi && total > 0 && <div ref={qrRef} style={{ padding: 12, textAlign: "center", background: "white" }}><QRCodeSVG value={paymentUri} size={160} includeMargin /><div>Scan to pay ₹ {total.toLocaleString("en-IN")}</div></div>}
       <label>WhatsApp number <input type="tel" value={phone} onChange={e => { setPhone(e.target.value); if (!loading && bills.length) setError(""); }} placeholder="Mobile number" /></label>
