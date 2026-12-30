@@ -5,18 +5,59 @@ import { printInvoiceElement } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
 
-function openDueReminder(row) {
-  const saved = row.kind === "bill" ? row.invoice.customer?.mobileNumber : "";
-  const entered = window.prompt("Customer ka WhatsApp number daalein", saved || "");
-  if (entered === null) return;
-  let phone = entered.replace(/\D/g, "");
-  if (phone.length === 10) phone = `91${phone}`;
-  if (phone.length < 11 || phone.length > 15) return alert("Sahi WhatsApp number daalein.");
-  const message = `Namaste ${row.party} ji, Vaishnav Motors se reminder hai. ${row.kind === "bill" ? `Bill ${row.source} ka ` : "Aapka "}Rs. ${Number(row.amount).toLocaleString("en-IN")} balance pending hai. Kripya payment kar dein. Dhanyavaad, Vaishnav Motors.`;
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+function DueReminder({ row, dailyEntries, onClose }) {
+  const [bills, setBills] = useState([]);
+  const [phone, setPhone] = useState(row.kind === "bill" ? row.invoice.customer?.mobileNumber || "" : "");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const found = [];
+        const customerId = row.kind === "bill" ? row.invoice.customer?.id : null;
+        for (let page = 0; ; page++) {
+          const response = await fetch(`${API_BASE}/invoices/pending-udhar?size=300&page=${page}`);
+          if (!response.ok) throw new Error("Pending bills load nahi hue. Dobara try karo.");
+          const data = await response.json();
+          if (!Array.isArray(data)) throw new Error("Pending bills load nahi hue.");
+          found.push(...data.filter(b => customerId != null ? b.customer?.id === customerId : normalizeParty(b.customer?.customerName || "Customer") === normalizeParty(row.party)));
+          if (data.length < 300) break;
+        }
+        if (active) {
+          const unique = [...new Map(found.map(b => [b.id, b])).values()];
+          const manual = dailyEntries.filter(e => e.paymentStatus === "udhar" && normalizeParty(e.partyName || "Party") === normalizeParty(row.party) && !String(e.note || "").toLowerCase().includes("invoice "));
+          setBills([...unique.map(b => ({ source: b.invoiceNumber || `Bill ${b.id}`, date: b.invoiceDate || b.createdDate, amount: Number(b.remainingAmount || 0), work: (b.invoiceItems || []).map(i => `${i.description || i.productInvoiceitem?.productName || "Item"}${Number(i.quantity || 1) > 1 ? ` x ${i.quantity}` : ""}`).join(", ") })), ...manual.map(e => ({ source: "Daily Book", date: e.entryDate, amount: Number(e.amount || 0), work: e.note || "" }))]);
+        }
+      } catch (e) { if (active) setError(e.message); }
+      finally { if (active) setLoading(false); }
+    }
+    load();
+    return () => { active = false; };
+  }, [row, dailyEntries]);
+  const total = bills.reduce((sum, b) => sum + b.amount, 0);
+  function send() {
+    let number = phone.replace(/\D/g, "");
+    if (number.length === 10) number = `91${number}`;
+    if (number.length < 11 || number.length > 15) { setError("Sahi WhatsApp number daalo."); return; }
+    const details = bills.map(b => `Bill ${b.source} | ${String(b.date || "").slice(0, 10)}\nKaam: ${b.work || "-"}\nPending: Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n\n");
+    const message = `Namaste ${row.party} ji,\nVaishnav Motors se aapke pending hisaab ka reminder.\n\n${details}\n\nTotal pending: Rs. ${total.toLocaleString("en-IN")}\nKripya payment kar dein. Dhanyavaad, Vaishnav Motors.`;
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+  }
+  return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
+    <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
+      <h2>WhatsApp Reminder · {row.party}</h2>
+      {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
+      {!loading && <p><strong>Total pending · Rs. {total.toLocaleString("en-IN")}</strong></p>}
+      <label>WhatsApp number <input type="tel" value={phone} onChange={e => { setPhone(e.target.value); if (!loading && bills.length) setError(""); }} placeholder="Mobile number" /></label>
+      {error && <p role="alert">{error}</p>}
+      <div style={{ display: "flex", gap: 10, marginTop: 14 }}><button type="button" disabled={loading || !!error || !bills.length} onClick={send}>Open WhatsApp</button><button type="button" onClick={onClose}>Close</button></div>
+    </section>
+  </div>;
 }
 
 function OldBills() {
+  const [reminderRow, setReminderRow] = useState(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [invoices, setInvoices] = useState([]);
@@ -590,6 +631,7 @@ function OldBills() {
 
   return (
     <div style={pageStyle}>
+      {reminderRow && <DueReminder row={reminderRow} dailyEntries={dailyBookEntries} onClose={() => setReminderRow(null)} />}
       <style>{`
         @page { size: A4 portrait; margin: 7mm; }
         @media print {
@@ -755,7 +797,7 @@ function OldBills() {
                     <td style={miniTd}>
                       <button type="button" onClick={() => row.kind === "bill" ? setSelectedInvoice(row.invoice) : navigate("/daily-book")} style={miniEditBtn}>View</button>
                       <button type="button" onClick={() => row.kind === "bill" ? openPaymentForm(row.invoice) : handleMarkDailyBookPaid(row.entry)} style={miniPaidBtn}>Paid</button>
-                      <button type="button" onClick={() => openDueReminder(row)} style={miniEditBtn}>WhatsApp Reminder</button>
+                      <button type="button" onClick={() => setReminderRow(row)} style={miniEditBtn}>WhatsApp Reminder</button>
                     </td>
                   </tr>
                 ))}
