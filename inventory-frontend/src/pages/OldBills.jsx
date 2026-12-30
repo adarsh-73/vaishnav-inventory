@@ -5,7 +5,7 @@ import { printInvoiceElement } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
-import { reminderDetailUrl } from "../utils/paymentReminder";
+import { createReminderDetailUrl } from "../utils/paymentReminder";
 
 function DueReminder({ row, dailyEntries, onClose }) {
   const [bills, setBills] = useState([]);
@@ -44,7 +44,33 @@ function DueReminder({ row, dailyEntries, onClose }) {
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const paymentUri = `upi://pay?${new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
-  const detailUrl = validUpi ? reminderDetailUrl(row.party, bills, upi.trim()) : "";
+  const [detailUrl, setDetailUrl] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const linkPromise = useRef(null);
+  useEffect(() => {
+    let active = true;
+    setDetailUrl("");
+    setWhatsappUrl("");
+    linkPromise.current = null;
+    if (!loading && validUpi && bills.length) {
+      setLinkBusy(true);
+      createReminderDetailUrl(row.party, bills, upi.trim()).then(url => {
+        if (active) setDetailUrl(url);
+      }).catch(() => { if (active) setError("Details link nahi bana. Dobara try karo."); })
+        .finally(() => { if (active) setLinkBusy(false); });
+    } else setLinkBusy(false);
+    return () => { active = false; };
+  }, [loading, validUpi, bills, upi, row.party]);
+  async function getDetailUrl() {
+    if (detailUrl) return detailUrl;
+    if (!linkPromise.current) {
+      linkPromise.current = createReminderDetailUrl(row.party, bills, upi.trim())
+        .then(url => { setDetailUrl(url); return url; })
+        .finally(() => { linkPromise.current = null; setLinkBusy(false); });
+      setLinkBusy(true);
+    }
+    return linkPromise.current;
+  }
   async function downloadBanner(share = false) {
     if (!validUpi || !qrRef.current) { setError("Sahi UPI ID daalo."); return; }
     setExporting(true);
@@ -102,7 +128,8 @@ function DueReminder({ row, dailyEntries, onClose }) {
         const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
         if (share && navigator.canShare?.({ files: [file] })) {
           const detail = bills.map(b => `${b.source}: ${b.work || "Work details unavailable"} | Pending Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n");
-          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal bill Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${detailUrl}\n${detail}\nPlease pay your pending balance.` });
+          const url = await getDetailUrl();
+          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal bill Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${url}\n${detail}\nPlease pay your pending balance.` });
           setNotice("Share complete.");
           return;
         }
@@ -114,25 +141,31 @@ function DueReminder({ row, dailyEntries, onClose }) {
     } catch { setError("Banner download nahi hua. Dobara try karo."); }
     finally { setExporting(false); }
   }
-  function send() {
+  async function send() {
     let number = phone.replace(/\D/g, "");
     if (number.length === 10) number = `91${number}`;
     if (number.length < 11 || number.length > 15) { setError("Sahi WhatsApp number daalo."); return; }
     localStorage.setItem("reminderUpiId", upi.trim());
-    const message = `*VAISHNAV MOTORS*\n*PAYMENT REMINDER*\n\nDear ${row.party},\n\n*Total bill  Rs. ${total.toLocaleString("en-IN")}*\nOpen price for more details\n${detailUrl}\n\nPlease clear your pending balance. Thank you.`;
-    window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+    try {
+      const url = await getDetailUrl();
+      const message = `*VAISHNAV MOTORS*\n*PAYMENT REMINDER*\n\nDear ${row.party},\n\n*Total pending Rs. ${total.toLocaleString("en-IN")}*\nOpen price for more details\n${url}\n\nPlease clear your pending balance. Thank you.`;
+      setNotice("Link ready. WhatsApp open karein.");
+      setWhatsappUrl(`https://wa.me/${number}?text=${encodeURIComponent(message)}`);
+    } catch (e) { setError(e.message); }
   }
+  const [whatsappUrl, setWhatsappUrl] = useState("");
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
       <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
-      {!loading && validUpi && <a href={detailUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10, textDecoration: "none" }}><div>Total bill</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Open price for more details →</div></a>}
-      <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
+      {!loading && validUpi && <div style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Open price for more details</div>{detailUrl && <a style={{ color: "#fff4dc" }} href={detailUrl} target="_blank" rel="noopener noreferrer">Open details →</a>}</div>}
+      <label>Payment UPI ID <input value={upi} onChange={e => { setUpi(e.target.value); setDetailUrl(""); setWhatsappUrl(""); }} placeholder="name@bank" /></label>
       {!loading && validUpi && total > 0 && <div ref={qrRef} style={{ padding: 12, textAlign: "center", background: "white" }}><QRCodeSVG value={paymentUri} size={160} includeMargin /><div>Scan to pay ₹ {total.toLocaleString("en-IN")}</div></div>}
       <label>WhatsApp number <input type="tel" value={phone} onChange={e => { setPhone(e.target.value); if (!loading && bills.length) setError(""); }} placeholder="Mobile number" /></label>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(true)}>Share payment banner</button><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(false)}>Download banner</button><button type="button" disabled={loading || !bills.length || !validUpi} onClick={send}>Open WhatsApp message</button><button type="button" onClick={onClose}>Close</button></div>
+      {whatsappUrl && <p><a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a></p>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button type="button" disabled={loading || exporting || linkBusy || !validUpi || !bills.length} onClick={() => downloadBanner(true)}>Share payment banner</button><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(false)}>Download banner</button><button type="button" disabled={loading || linkBusy || !bills.length || !validUpi} onClick={send}>{linkBusy ? "Preparing link..." : "Prepare WhatsApp message"}</button><button type="button" onClick={onClose}>Close</button></div>
     </section>
   </div>;
 }

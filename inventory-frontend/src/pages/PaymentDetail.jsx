@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { readReminderDetail } from "../utils/paymentReminder";
 
 export default function PaymentDetail() {
-  const data = readReminderDetail();
-  if (!data) return <main style={{ padding: 24 }}>Payment detail link invalid hai.</main>;
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { let active = true; readReminderDetail().then(d => active && setData(d)).catch(e => active && setError(e.message)); return () => { active = false; }; }, []);
+  if (!data) return <main style={{ padding: 24 }}>{error || "Payment details loading..."}</main>;
   const total = data.bills.reduce((sum, bill) => sum + bill.amount, 0);
   const uri = `upi://pay?${new URLSearchParams({ pa: data.upi, pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
   return <main style={{ minHeight: "100vh", background: "#f5e9d3", padding: "24px 12px", color: "#422717", fontFamily: "system-ui, sans-serif" }}>
