@@ -19,8 +19,14 @@ export async function createReminderDetailUrl(party, bills, upi) {
 
 export async function readReminderDetail() {
   const payload = window.location.hash.slice(1);
-  if (!payload || !["g", "j"].includes(payload[0])) throw new Error("Invalid link");
-  const binary = atob(payload.slice(1).replace(/-/g, "+").replace(/_/g, "/"));
+  if (!payload) throw new Error("Invalid link");
+  const decode = value => atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+  if (!["g", "j"].includes(payload[0])) {
+    const legacy = JSON.parse(new TextDecoder().decode(Uint8Array.from(decode(payload), c => c.charCodeAt(0))));
+    if (!Array.isArray(legacy.bills) || !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(legacy.upi)) throw new Error("Invalid details");
+    return legacy;
+  }
+  const binary = decode(payload.slice(1));
   let bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   if (payload[0] === "g") {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
