@@ -55,28 +55,50 @@ function DueReminder({ row, dailyEntries, onClose }) {
       try {
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
         const canvas = document.createElement("canvas");
-        canvas.width = 1000; canvas.height = 1050;
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#f1f5f9"; ctx.fillRect(0, 0, 1000, 1050);
-        ctx.fillStyle = "#102443"; ctx.fillRect(0, 0, 1000, 210);
-        ctx.fillStyle = "#f6d88d"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 82);
-        ctx.fillStyle = "#ffffff"; ctx.font = "30px sans-serif"; ctx.fillText("Payment Reminder", 55, 145);
-        ctx.fillStyle = "#102443"; ctx.font = "bold 36px sans-serif";
-        const name = String(row.party || "Customer");
-        ctx.fillText(name.length > 35 ? `${name.slice(0, 32)}...` : name, 55, 280);
-        ctx.fillStyle = "#b45309"; ctx.font = "bold 64px sans-serif"; ctx.fillText(`Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 55, 365);
-        ctx.fillStyle = "#334155"; ctx.font = "28px sans-serif"; ctx.fillText("Total pending amount", 55, 408);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(290, 445, 420, 420);
-        ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 310, 465, 380, 380);
-        ctx.fillStyle = "#102443"; ctx.textAlign = "center"; ctx.font = "bold 30px sans-serif";
-        ctx.fillText("Scan to pay via UPI", 500, 910);
-        ctx.font = "25px sans-serif"; ctx.fillText(upi.trim(), 500, 955);
-        ctx.font = "23px sans-serif"; ctx.fillText("Please pay your pending balance. Thank you.", 500, 1010);
+        ctx.font = "30px sans-serif";
+        const wrap = (value, width) => {
+          const lines = []; let line = "";
+          for (const word of String(value).split(/\s+/)) {
+            const candidate = line ? `${line} ${word}` : word;
+            if (line && ctx.measureText(candidate).width > width) { lines.push(line); line = word; }
+            else line = candidate;
+          }
+          if (line) lines.push(line);
+          return lines;
+        };
+        const sections = bills.map(b => ({ ...b, lines: wrap(b.work || "Work details unavailable", 850) }));
+        const contentHeight = sections.reduce((h, b) => h + 100 + b.lines.length * 42, 0);
+        canvas.width = 1000; canvas.height = 900 + contentHeight;
+        ctx.fillStyle = "#f1f5f9"; ctx.fillRect(0, 0, 1000, canvas.height);
+        ctx.fillStyle = "#102443"; ctx.fillRect(0, 0, 1000, 190);
+        ctx.fillStyle = "#f6d88d"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
+        ctx.fillStyle = "#ffffff"; ctx.font = "30px sans-serif"; ctx.fillText("PAYMENT REMINDER", 55, 142);
+        ctx.fillStyle = "#102443"; ctx.font = "bold 36px sans-serif"; ctx.fillText(String(row.party || "Customer"), 55, 255, 890);
+        ctx.fillStyle = "#9a3412"; ctx.font = "bold 52px sans-serif"; ctx.fillText(`Total pending  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 55, 325, 890);
+        let y = 390;
+        for (const b of sections) {
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(40, y - 30, 920, 85 + b.lines.length * 42);
+          ctx.fillStyle = "#102443"; ctx.font = "bold 28px sans-serif";
+          ctx.fillText(`${b.source}  |  ${String(b.date || "").slice(0, 10)}`, 65, y + 5, 870);
+          ctx.font = "30px sans-serif"; ctx.fillStyle = "#334155";
+          b.lines.forEach((line, index) => ctx.fillText(line, 65, y + 48 + index * 42, 860));
+          ctx.font = "bold 28px sans-serif"; ctx.fillStyle = "#9a3412";
+          ctx.fillText(`Pending: Rs. ${b.amount.toLocaleString("en-IN")}`, 65, y + 54 + b.lines.length * 42);
+          y += 100 + b.lines.length * 42;
+        }
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
+        ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
+        ctx.fillStyle = "#102443"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
+        ctx.fillText("Scan to pay via UPI", 500, y + 350);
+        ctx.font = "24px sans-serif"; ctx.fillText(upi.trim(), 500, y + 387);
+        ctx.fillText("Please clear your pending balance. Thank you.", 500, y + 430);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
         if (!blob) throw new Error("Banner nahi bana.");
         const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
         if (share && navigator.canShare?.({ files: [file] })) {
-          await navigator.share({ files: [file], text: `Vaishnav Motors: Total pending Rs. ${total.toFixed(2)}. Please pay.` });
+          const detail = bills.map(b => `${b.source}: ${b.work || "Work details unavailable"} | Pending Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n");
+          await navigator.share({ files: [file], text: `Vaishnav Motors Payment Reminder\n${detail}\nTotal pending Rs. ${total.toLocaleString("en-IN")}. Please pay.` });
           setNotice("Share complete.");
           return;
         }
