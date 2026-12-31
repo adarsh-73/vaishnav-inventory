@@ -15,9 +15,7 @@ export async function createReminderDetailUrl(party, bills, upi) {
       if (candidate.length < payload.length) payload = candidate;
     } catch { /* Plain encoding remains available. */ }
   }
-  const base = window.location.hostname === "vaishnav-inventory-frontend.onrender.com"
-    ? "https://adarsh-73.github.io/vaishnav-inventory"
-    : window.location.origin;
+  const base = window.location.origin;
   return `${base}/payment-detail.html#${payload}`;
 }
 
