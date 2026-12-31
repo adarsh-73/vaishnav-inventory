@@ -7,19 +7,44 @@ import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
 import { createReminderDetailUrl } from "../utils/paymentReminder";
 
-async function fetchPendingPages(path) {
+async function fetchPendingPages(path, signal) {
   const rows = [];
+  const seen = new Set();
   for (let page = 0; ; page++) {
-    const response = await fetch(`${API_BASE}${path}?size=300&page=${page}`);
+    const response = await fetch(`${API_BASE}${path}?size=300&page=${page}`, { signal });
     if (!response.ok) throw new Error("Pending records load nahi hue. Dobara try karo.");
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error("Pending records ka format sahi nahi hai.");
-    rows.push(...data);
+    let added = 0;
+    for (const item of data) {
+      if (item.id != null && seen.has(item.id)) continue;
+      if (item.id != null) seen.add(item.id);
+      rows.push(item);
+      added++;
+    }
+    if (data.length && !added) throw new Error("Server ne same page dobara bheja. Refresh karein.");
     if (data.length < 300) return rows;
   }
 }
 
-function DueReminder({ row, onClose }) {
+async function loadPendingRecords() {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 30000);
+  try {
+    return await Promise.all([
+      fetchPendingPages("/invoices/pending-udhar", controller.signal),
+      fetchPendingPages("/daily-book/udhar", controller.signal)
+    ]);
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Server response mein der ho rahi hai. Refresh se dobara try karein.");
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+    controller.abort();
+  }
+}
+
+function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,10 +53,8 @@ function DueReminder({ row, onClose }) {
     let active = true;
     async function load() {
       try {
-        const [pending, dailyEntries] = await Promise.all([
-          fetchPendingPages("/invoices/pending-udhar"),
-          fetchPendingPages("/daily-book/udhar")
-        ]);
+        const pending = pendingInvoices;
+        const dailyEntries = pendingDailyEntries;
         const partyKey = normalizeParty(row.party);
         const phoneKey = value => String(value || "").replace(/\D/g, "").slice(-10);
         const selectedPhone = phoneKey(row.invoice?.customer?.mobileNumber);
@@ -50,7 +73,7 @@ function DueReminder({ row, onClose }) {
     }
     load();
     return () => { active = false; };
-  }, [row]);
+  }, [row, pendingInvoices, pendingDailyEntries]);
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const [detailUrl, setDetailUrl] = useState("");
@@ -201,10 +224,7 @@ function OldBills() {
     try {
       let data, dailyBookData;
       if (isUdharMode) {
-        [data, dailyBookData] = await Promise.all([
-          fetchPendingPages("/invoices/pending-udhar"),
-          fetchPendingPages("/daily-book/udhar")
-        ]);
+        [data, dailyBookData] = await loadPendingRecords();
       } else {
         const response = await fetch(`${API_BASE}/invoices/recent?limit=100`);
         if (!response.ok) throw new Error("Bills load nahi hue");
@@ -756,7 +776,7 @@ function OldBills() {
 
   return (
     <div style={pageStyle}>
-      {reminderRow && <DueReminder row={reminderRow} onClose={() => setReminderRow(null)} />}
+      {reminderRow && <DueReminder row={reminderRow} pendingInvoices={invoices} pendingDailyEntries={dailyBookEntries} onClose={() => setReminderRow(null)} />}
       <style>{`
         @page { size: A4 portrait; margin: 7mm; }
         @media print {

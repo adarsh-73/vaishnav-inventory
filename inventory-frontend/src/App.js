@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import Sidebar from "./Components/Sidebar";
 import Dashboard from "./pages/Dashboard";
@@ -19,6 +19,40 @@ const RateList = lazy(() => import("./pages/RateList"));
 
 const APP_PASSWORD = process.env.REACT_APP_APP_PASSWORD || "vaishnav";
 
+class PageLoadBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) {
+    if (/ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/i.test(String(error))) {
+      const key = "vaishnav_chunk_reload";
+      const last = Number(sessionStorage.getItem(key) || 0);
+      if (Date.now() - last > 60000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+    }
+  }
+  render() {
+    if (this.state.failed) return <div role="alert" style={{ padding: 24 }}>
+      Page load nahi hua. <button onClick={() => window.location.reload()}>Reload page</button>
+      {" "}<a href="/">Home</a>
+    </div>;
+    return this.props.children;
+  }
+}
+
+function RouteLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 12000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div className="route-loading">
+    <span>{slow ? "Page load hone mein der ho rahi hai." : "Loading..."}</span>
+    {slow && <div><button onClick={() => window.location.reload()}>Retry</button> <a href="/">Home</a></div>}
+  </div>;
+}
+
 function App() {
   const [isUnlocked, setIsUnlocked] = useState(() => localStorage.getItem("vaishnav_app_unlocked") === "1");
 
@@ -26,10 +60,10 @@ function App() {
     if (!isUnlocked) return undefined;
 
     const preloadCorePages = () => {
-      import("./pages/BillingPage");
-      import("./pages/Product");
-      import("./pages/OldBills");
-      import("./pages/DailyBook");
+      import("./pages/BillingPage").catch(() => {});
+      import("./pages/Product").catch(() => {});
+      import("./pages/OldBills").catch(() => {});
+      import("./pages/DailyBook").catch(() => {});
     };
 
     if ("requestIdleCallback" in window) {
@@ -120,7 +154,8 @@ function AppLayout() {
     <div className="app-shell" style={{ display: "flex" }}>
       {!isMobileScanner && <Sidebar />}
       <div className="app-content" style={{ flex: 1, minWidth: 0 }}>
-        <Suspense fallback={<div className="route-loading">Loading...</div>}>
+        <PageLoadBoundary key={location.pathname}>
+        <Suspense fallback={<RouteLoading />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/products" element={<Products />} />
@@ -137,6 +172,7 @@ function AppLayout() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </PageLoadBoundary>
       </div>
     </div>
   );
