@@ -193,7 +193,144 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   </div>;
 }
 
+function PartyPayment({ party, invoices, onClose, onSaved }) {
+  const bills = useMemo(() => invoices.filter(b =>
+    normalizeParty(b.customer?.customerName || "Customer") === normalizeParty(party) && Number(b.remainingAmount) > 0
+  ).sort((a, b) => Number(a.remainingAmount) - Number(b.remainingAmount) || a.id - b.id), [invoices, party]);
+  const storageKey = "vaishnav_party_payment_" + encodeURIComponent(normalizeParty(party));
+  const [savedPlan] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(storageKey) || "null"); } catch { return null; }
+  });
+  const [plan, setPlan] = useState(savedPlan);
+  const [form, setForm] = useState(() => savedPlan?.form || { ...emptyPaymentForm(), receivedFrom: party });
+  const [allocation, setAllocation] = useState(() => savedPlan?.allocation || []);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const money = n => "Rs. " + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+  const cents = n => Math.round(Number(n || 0) * 100);
+  const totalDue = bills.reduce((sum, b) => sum + cents(b.remainingAmount), 0);
+  const allocated = allocation.reduce((sum, a) => sum + cents(a.amount), 0);
+  function autoAllocate(value) {
+    let left = Math.max(0, cents(value));
+    setAllocation(bills.map(b => {
+      const amount = Math.min(left, cents(b.remainingAmount));
+      left -= amount;
+      return { id: b.id, source: b.invoiceNumber || "Bill " + b.id, due: Number(b.remainingAmount), amount: amount ? (amount / 100).toFixed(2) : "" };
+    }));
+  }
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    let current = plan;
+    if (!current) {
+      if (cents(form.amount) <= 0 || allocated !== cents(form.amount) || allocation.some(a => cents(a.amount) < 0 || cents(a.amount) > cents(a.due))) {
+        setFeedback("Bill allocation ka total received amount ke barabar hona chahiye.");
+        return;
+      }
+      current = { form, allocation, entries: allocation.filter(a => cents(a.amount) > 0).map(a => ({
+        id: a.id, amount: cents(a.amount) / 100, requestKey: createPaymentRequestKey(), done: false
+      })) };
+      try { sessionStorage.setItem(storageKey, JSON.stringify(current)); }
+      catch { setFeedback("Payment recovery storage unavailable. Payment save nahi ki gayi."); return; }
+      setPlan(current);
+    }
+    setBusy(true);
+    setFeedback("");
+    try {
+      for (const entry of current.entries) {
+        if (entry.done) continue;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 90000);
+        try {
+          const response = await fetch(API_BASE + "/invoices/" + entry.id + "/payments", {
+            method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+            body: JSON.stringify({ ...current.form, amount: entry.amount, requestKey: entry.requestKey,
+              note: ["Customer payment", current.form.note].filter(Boolean).join(" · ") })
+          });
+          if (!response.ok) throw new Error("Bill " + entry.id + " save nahi hua.");
+          await response.json();
+          entry.done = true;
+          sessionStorage.setItem(storageKey, JSON.stringify(current));
+          setPlan({ ...current });
+        } finally { window.clearTimeout(timer); }
+      }
+      sessionStorage.removeItem(storageKey);
+      onSaved();
+    } catch {
+      setFeedback("Kuch payments ka response nahi mila. Retry karein. Same payment keys use hongi, duplicate entry nahi banegi.");
+    } finally { setBusy(false); }
+  }
+  return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 12 }}>
+    <form onSubmit={submit} style={{ background: "white", color: "#172033", borderRadius: 12, padding: 20, width: "min(620px, 94vw)", maxHeight: "88vh", overflowY: "auto" }}>
+      <h2>Receive payment · {party}</h2>
+      <p>Total pending · {money(totalDue / 100)}</p>
+      <fieldset disabled={Boolean(plan) || busy} style={{ border: 0, padding: 0 }}>
+        <div style={paymentFormGrid}>
+          <label>Received amount<input required type="number" min=".01" step=".01" max={totalDue / 100} value={form.amount} style={inputStyle}
+            onChange={e => { setForm({ ...form, amount: e.target.value }); autoAllocate(e.target.value); }} /></label>
+          <label>Date<input required type="date" value={form.paymentDate} style={inputStyle} onChange={e => setForm({ ...form, paymentDate: e.target.value })} /></label>
+          <label>Mode<select value={form.paymentMethod} style={inputStyle} onChange={e => setForm({ ...form, paymentMethod: e.target.value })}>{["Cash", "UPI", "Bank Transfer", "Cheque", "Other"].map(m => <option key={m}>{m}</option>)}</select></label>
+          <label>Kisne jama kiya<input required value={form.receivedFrom} style={inputStyle} onChange={e => setForm({ ...form, receivedFrom: e.target.value })} /></label>
+          <label>Payment liya<input value={form.receivedBy} style={inputStyle} onChange={e => setForm({ ...form, receivedBy: e.target.value })} /></label>
+          <label>Note<input value={form.note} style={inputStyle} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
+        </div>
+        <h3>Bill-wise allocation</h3>
+        <p>Amount chhote bill se automatically lagta hai. Har bill ka amount badal sakte hain.</p>
+        {bills.map(b => {
+          const a = allocation.find(item => item.id === b.id);
+          return <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid #ddd" }}>
+            <div style={{ flex: 1 }}>{b.invoiceNumber || "Bill " + b.id} · {formatDate(b.invoiceDate)}<br />Due {money(b.remainingAmount)}</div>
+            <input aria-label={"Payment for bill " + b.id} type="number" min="0" step=".01" max={b.remainingAmount} value={a?.amount || ""} placeholder="0" style={{ ...inputStyle, width: 100 }}
+              onChange={e => setAllocation(old => {
+                const next = bills.map(x => old.find(y => y.id === x.id) || { id: x.id, source: x.invoiceNumber || "Bill " + x.id, due: Number(x.remainingAmount), amount: "" });
+                return next.map(x => x.id === b.id ? { ...x, amount: e.target.value } : x);
+              })} />
+          </div>;
+        })}
+      </fieldset>
+      <p>Allocated {money(allocated / 100)} · Unallocated {money((cents(form.amount) - allocated) / 100)}</p>
+      {feedback && <p role="alert">{feedback}</p>}
+      <button type="submit" disabled={busy || (!plan && (!bills.length || allocated <= 0 || allocated !== cents(form.amount)))} style={paidBtn}>{busy ? "Saving..." : plan ? "Resume payment" : "Save payment"}</button>
+      <button type="button" disabled={busy} onClick={onClose} style={secondaryBtn}>Close</button>
+    </form>
+  </div>;
+}
+
+function PartyPaymentHistory({ party, revision }) {
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 30000);
+    let active = true;
+    setStatus("loading");
+    fetch(API_BASE + "/invoices/party-payment-history?party=" + encodeURIComponent(party), { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error(); return response.json(); })
+      .then(data => { if (active) { setRows(Array.isArray(data) ? data : []); setStatus("ready"); } })
+      .catch(() => { if (active) setStatus("error"); })
+      .finally(() => window.clearTimeout(timer));
+    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
+  }, [party, revision, retry]);
+  return <section style={paymentHistoryPanel}>
+    <h3>Customer payment history · {party}</h3>
+    {status === "loading" ? <p>History loading...</p> : status === "error"
+      ? <p>History load nahi hui. <button onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+      : !rows.length ? <p>Abhi payment entries nahi hain.</p>
+      : <div style={{ overflowX: "auto" }}><table style={miniTable}>
+        <thead><tr>{["Date", "Bill", "Amount", "Jama kiya", "Mode", "Received by / Note"].map(h => <th key={h} style={miniTh}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(r => <tr key={r.id}>
+          <td style={miniTd}>{formatDate(r.paymentDate)}</td><td style={miniTd}>{r.invoiceNumber}</td>
+          <td style={miniTd}>Rs. {Number(r.amount).toFixed(2)}</td><td style={miniTd}>{r.receivedFrom || "-"}</td>
+          <td style={miniTd}>{r.paymentMethod || "-"}</td><td style={miniTd}>{[r.receivedBy, r.note].filter(Boolean).join(" · ") || "-"}</td>
+        </tr>)}</tbody>
+      </table></div>}
+  </section>;
+}
+
 function OldBills() {
+  const [partyPayment, setPartyPayment] = useState("");
+  const [paymentRevision, setPaymentRevision] = useState(0);
   const [reminderRow, setReminderRow] = useState(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -780,6 +917,12 @@ function OldBills() {
 
   return (
     <div style={pageStyle}>
+      {partyPayment && <PartyPayment party={partyPayment} invoices={invoices} onClose={() => setPartyPayment("")} onSaved={() => {
+        setPartyPayment("");
+        setPaymentRevision(n => n + 1);
+        setPaymentFeedback({ type: "success", text: "Customer payment bill-wise save ho gayi." });
+        void loadInvoices({ silent: true });
+      }} />}
       {reminderRow && <DueReminder row={reminderRow} pendingInvoices={invoices} pendingDailyEntries={dailyBookEntries} onClose={() => setReminderRow(null)} />}
       <style>{`
         @page { size: A4 portrait; margin: 7mm; }
@@ -924,10 +1067,12 @@ function OldBills() {
               ))}
             </div>
             {selectedUdharParty && (
-              <button type="button" onClick={openPartyReminder} style={miniPaidBtn}>
-                Send combined reminder · {selectedUdharParty}
-              </button>
+              <div style={cardActionRow}>
+                <button type="button" onClick={() => setPartyPayment(selectedUdharParty)} style={miniPaidBtn}>Receive customer payment</button>
+                <button type="button" onClick={openPartyReminder} style={miniPaidBtn}>Send combined reminder · {selectedUdharParty}</button>
+              </div>
             )}
+            {selectedUdharParty && <PartyPaymentHistory party={selectedUdharParty} revision={paymentRevision} />}
             <table style={miniTable}>
               <thead>
                 <tr>

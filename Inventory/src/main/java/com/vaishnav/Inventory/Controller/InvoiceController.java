@@ -3,6 +3,7 @@ package com.vaishnav.Inventory.Controller;
 import com.vaishnav.Inventory.entity.Invoice;
 import com.vaishnav.Inventory.entity.InvoicePayment;
 import com.vaishnav.Inventory.repository.InvoiceRepository;
+import com.vaishnav.Inventory.repository.InvoicePaymentRepository;
 import com.vaishnav.Inventory.service.InvoiceService;
 import com.vaishnav.Inventory.service.PaymentReviewService;
 import com.vaishnav.Inventory.service.InvoiceStorageService;
@@ -23,6 +24,14 @@ import java.util.List;
 @RequestMapping("/invoices")
 @CrossOrigin(originPatterns = "*")
 public class InvoiceController {
+
+    @Autowired
+    private InvoicePaymentRepository invoicePaymentRepository;
+
+    @GetMapping("/party-payment-history")
+    public List<InvoicePaymentRepository.PartyPaymentRow> partyPaymentHistory(@RequestParam String party) {
+        return invoicePaymentRepository.findPartyPayments(party);
+    }
 
     @Autowired
     private InvoiceService invoiceService;
