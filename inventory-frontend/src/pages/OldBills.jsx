@@ -67,7 +67,7 @@ function DueReminder({ row, onClose }) {
     }
     return () => { active = false; };
   }, [loading, validUpi, bills, upi, row.party]);
-  const message = "VAISHNAV MOTORS\nTotal pending Rs. " + total.toLocaleString("en-IN") + "\nMore details\n" + detailUrl;
+  const message = "VAISHNAV MOTORS\nTotal pending Rs. " + total.toLocaleString("en-IN") + "\nMore details: " + detailUrl;
   const whatsappUrl = detailUrl ? "https://wa.me/?text=" + encodeURIComponent(message) : "";
   useEffect(() => {
     setBannerFile(null);
@@ -123,19 +123,10 @@ function DueReminder({ row, onClose }) {
     image.src = imageUrl;
     return () => { active = false; URL.revokeObjectURL(imageUrl); };
   }, [loading, bills, validUpi, total, upi]);
-  const canShareBanner = Boolean(bannerFile && navigator.share && navigator.canShare?.({ files: [bannerFile] }));
-  async function shareBanner() {
-    localStorage.setItem("reminderUpiId", upi.trim());
+  async function copyReminderMessage() {
     try {
-      await navigator.share({ files: [bannerFile], text: message });
-    } catch (e) {
-      if (e.name !== "AbortError") setError("Share nahi hua. WhatsApp text link use karein.");
-    }
-  }
-  async function copyDetailsLink() {
-    try {
-      await navigator.clipboard.writeText(detailUrl);
-      setError("Details link copied. WhatsApp par banner ke neeche paste karein.");
+      await navigator.clipboard.writeText(message);
+      setError("Message aur link copy ho gaye. WhatsApp mein paste karein.");
     } catch {
       setError("Neeche diya link select karke copy karein.");
     }
@@ -164,12 +155,12 @@ function DueReminder({ row, onClose }) {
         <p>WhatsApp message mein actual URL jayega. Image ke andar ka text click nahi hota.</p>
       </div>}
       {error && <p role="alert">{error}</p>}
-      <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-        {canShareBanner && detailUrl && <button type="button" onClick={shareBanner}>Share banner + details link</button>}
+      {detailUrl && <p>WhatsApp mein link wala message bhejein. Banner bhi bhejna ho to download karke usi chat mein attach karein.</p>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
         {bannerFile && <button type="button" onClick={saveBanner}>Download banner</button>}
-        {detailUrl && <button type="button" onClick={copyDetailsLink}>Copy details link</button>}
+        {detailUrl && <button type="button" onClick={copyReminderMessage}>Copy message + link</button>}
         {whatsappUrl && validUpi
-          ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => localStorage.setItem("reminderUpiId", upi.trim())}>Send clickable reminder on WhatsApp</a>
+          ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => localStorage.setItem("reminderUpiId", upi.trim())}>Send on WhatsApp with link</a>
           : <span>{loading ? "Loading..." : "Details link unavailable"}</span>}
         <button type="button" onClick={onClose}>Close</button>
       </div>
