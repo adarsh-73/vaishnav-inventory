@@ -4,6 +4,7 @@ import { API_BASE } from "../utils/api";
 import { printInvoiceElement, invoiceInkPrintStyles } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
+import { QRCodeSVG } from "qrcode.react";
 import { createReminderDetailUrl } from "../utils/paymentReminder";
 
 async function fetchPendingPages(path) {
@@ -53,6 +54,9 @@ function DueReminder({ row, onClose }) {
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const [detailUrl, setDetailUrl] = useState("");
+  const [bannerFile, setBannerFile] = useState(null);
+  const qrRef = useRef(null);
+  const paymentUri = "upi://pay?" + new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" });
   useEffect(() => {
     let active = true;
     setDetailUrl("");
@@ -65,12 +69,95 @@ function DueReminder({ row, onClose }) {
   }, [loading, validUpi, bills, upi, row.party]);
   const message = "VAISHNAV MOTORS\nTotal pending Rs. " + total.toLocaleString("en-IN") + "\nMore details\n" + detailUrl;
   const whatsappUrl = detailUrl ? "https://wa.me/?text=" + encodeURIComponent(message) : "";
+  useEffect(() => {
+    setBannerFile(null);
+    if (loading || !bills.length || !validUpi || total <= 0 || !qrRef.current) return undefined;
+    let active = true;
+    let imageUrl;
+    const svg = new XMLSerializer().serializeToString(qrRef.current);
+    imageUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const image = new Image();
+    image.onload = () => {
+      if (!active) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = 1000;
+      canvas.height = 830;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const gradient = ctx.createLinearGradient(0, 0, 1000, 830);
+      gradient.addColorStop(0, "#392014");
+      gradient.addColorStop(1, "#70451f");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 1000, 830);
+      ctx.strokeStyle = "#d5ad63";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(20, 20, 960, 790);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f4d48c";
+      ctx.font = "bold 43px Georgia";
+      ctx.fillText("VAISHNAV MOTORS", 500, 93, 880);
+      ctx.font = "25px sans-serif";
+      ctx.fillText("PAYMENT REMINDER", 500, 144);
+      ctx.fillStyle = "#fff4dc";
+      ctx.font = "30px sans-serif";
+      ctx.fillText("Total pending", 500, 220);
+      ctx.fillStyle = "#f4d48c";
+      ctx.font = "bold 62px sans-serif";
+      ctx.fillText("Rs. " + total.toLocaleString("en-IN"), 500, 300, 880);
+      ctx.font = "25px sans-serif";
+      ctx.fillText("More details · Click link in message", 500, 365);
+      ctx.fillStyle = "white";
+      ctx.fillRect(355, 398, 290, 290);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, 365, 408, 270, 270);
+      ctx.fillStyle = "#f4d48c";
+      ctx.font = "bold 27px sans-serif";
+      ctx.fillText("Scan to pay", 500, 731);
+      ctx.font = "22px sans-serif";
+      ctx.fillText(upi.trim(), 500, 769, 880);
+      canvas.toBlob(blob => {
+        if (active && blob) setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" }));
+      }, "image/png");
+    };
+    image.onerror = () => { if (active) setError("QR banner nahi bana. Dobara try karo."); };
+    image.src = imageUrl;
+    return () => { active = false; URL.revokeObjectURL(imageUrl); };
+  }, [loading, bills, validUpi, total, upi]);
+  const canShareBanner = Boolean(bannerFile && navigator.share && navigator.canShare?.({ files: [bannerFile] }));
+  async function shareBanner() {
+    localStorage.setItem("reminderUpiId", upi.trim());
+    try {
+      await navigator.share({ files: [bannerFile], text: message });
+    } catch (e) {
+      if (e.name !== "AbortError") setError("Share nahi hua. WhatsApp text link use karein.");
+    }
+  }
+  async function copyDetailsLink() {
+    try {
+      await navigator.clipboard.writeText(detailUrl);
+      setError("Details link copied. WhatsApp par banner ke neeche paste karein.");
+    } catch {
+      setError("Neeche diya link select karke copy karein.");
+    }
+  }
+  function saveBanner() {
+    if (!bannerFile) return;
+    const url = URL.createObjectURL(bannerFile);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = bannerFile.name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
       <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
       {!loading && <p><strong>{bills.length} pending entries · ₹ {total.toLocaleString("en-IN")} total</strong></p>}
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
       <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
+      {!loading && validUpi && total > 0 && <div ref={node => { qrRef.current = node?.querySelector("svg") || null; }} style={{ textAlign: "center", marginTop: 12 }}>
+        <QRCodeSVG value={paymentUri} size={160} includeMargin />
+      </div>}
       {detailUrl && <div style={{ overflowWrap: "anywhere" }}>
         <p><a href={detailUrl} target="_blank" rel="noopener noreferrer">More details →</a></p>
         <input aria-label="Clickable details URL" readOnly value={detailUrl} onFocus={e => e.target.select()} style={{ width: "100%" }} />
@@ -78,6 +165,9 @@ function DueReminder({ row, onClose }) {
       </div>}
       {error && <p role="alert">{error}</p>}
       <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+        {canShareBanner && detailUrl && <button type="button" onClick={shareBanner}>Share banner + details link</button>}
+        {bannerFile && <button type="button" onClick={saveBanner}>Download banner</button>}
+        {detailUrl && <button type="button" onClick={copyDetailsLink}>Copy details link</button>}
         {whatsappUrl && validUpi
           ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => localStorage.setItem("reminderUpiId", upi.trim())}>Send clickable reminder on WhatsApp</a>
           : <span>{loading ? "Loading..." : "Details link unavailable"}</span>}
