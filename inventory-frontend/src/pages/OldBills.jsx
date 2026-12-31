@@ -23,7 +23,7 @@ function DueReminder({ row, onClose }) {
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [upi, setUpi] = useState(() => localStorage.getItem("reminderUpiId") || "7985433770@hdfc");
+  const [upi] = useState(() => localStorage.getItem("reminderUpiId") || "7985433770@hdfc");
   useEffect(() => {
     let active = true;
     async function load() {
@@ -123,14 +123,6 @@ function DueReminder({ row, onClose }) {
     image.src = imageUrl;
     return () => { active = false; URL.revokeObjectURL(imageUrl); };
   }, [loading, bills, validUpi, total, upi]);
-  async function copyReminderMessage() {
-    try {
-      await navigator.clipboard.writeText(message);
-      setError("Message aur link copy ho gaye. WhatsApp mein paste karein.");
-    } catch {
-      setError("Neeche diya link select karke copy karein.");
-    }
-  }
   function saveBanner() {
     if (!bannerFile) return;
     const url = URL.createObjectURL(bannerFile);
@@ -140,28 +132,34 @@ function DueReminder({ row, onClose }) {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  async function sendReminder() {
+    if (!detailUrl || !bannerFile) return;
+    localStorage.setItem("reminderUpiId", upi.trim());
+    if (navigator.share && navigator.canShare?.({ files: [bannerFile] })) {
+      try {
+        await navigator.share({ files: [bannerFile], text: message });
+      } catch (e) {
+        if (e.name !== "AbortError") setError("Share nahi hua. Dobara try karein.");
+      }
+      return;
+    }
+    // WhatsApp's web link accepts text only. Download the image for attachment.
+    saveBanner();
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    setError("WhatsApp mein downloaded banner attach karein. Details link message mein hai.");
+  }
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
-      <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
-      {!loading && <p><strong>{bills.length} pending entries · ₹ {total.toLocaleString("en-IN")} total</strong></p>}
-      {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
-      <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
-      {!loading && validUpi && total > 0 && <div ref={node => { qrRef.current = node?.querySelector("svg") || null; }} style={{ textAlign: "center", marginTop: 12 }}>
+      <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18, textAlign: "center" }}>
+        <strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong>
+        <div style={{ color: "#fff4dc" }}>{loading ? "Loading..." : "Total pending · Rs. " + total.toLocaleString("en-IN")}</div>
+      </div>
+      {!loading && validUpi && total > 0 && <div ref={node => { qrRef.current = node?.querySelector("svg") || null; }} style={{ position: "absolute", left: -10000, pointerEvents: "none" }} aria-hidden="true">
         <QRCodeSVG value={paymentUri} size={160} includeMargin />
       </div>}
-      {detailUrl && <div style={{ overflowWrap: "anywhere" }}>
-        <p><a href={detailUrl} target="_blank" rel="noopener noreferrer">More details →</a></p>
-        <input aria-label="Clickable details URL" readOnly value={detailUrl} onFocus={e => e.target.select()} style={{ width: "100%" }} />
-        <p>WhatsApp message mein actual URL jayega. Image ke andar ka text click nahi hota.</p>
-      </div>}
       {error && <p role="alert">{error}</p>}
-      {detailUrl && <p>WhatsApp mein link wala message bhejein. Banner bhi bhejna ho to download karke usi chat mein attach karein.</p>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
-        {bannerFile && <button type="button" onClick={saveBanner}>Download banner</button>}
-        {detailUrl && <button type="button" onClick={copyReminderMessage}>Copy message + link</button>}
-        {whatsappUrl && validUpi
-          ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => localStorage.setItem("reminderUpiId", upi.trim())}>Send on WhatsApp with link</a>
-          : <span>{loading ? "Loading..." : "Details link unavailable"}</span>}
+        <button type="button" disabled={!detailUrl || !bannerFile || !validUpi} onClick={sendReminder}>Send Reminder</button>
         <button type="button" onClick={onClose}>Close</button>
       </div>
     </section>
