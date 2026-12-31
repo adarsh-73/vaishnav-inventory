@@ -33,7 +33,15 @@ async function load(){
   const total=data.bills.reduce((s,b)=>s+Number(b.amount||0),0);
   const money=n=>'₹ '+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2});
   el('customer').textContent='Customer · '+data.party;el('total').textContent=money(total);
-  for(const b of data.bills){const box=document.createElement('div');box.className='bill';const title=document.createElement('strong');title.textContent=b.source+' · '+String(b.date||'').slice(0,10);box.append(title);const list=document.createElement('ul');for(const work of String(b.work||'').split(/,\s*/).filter(Boolean)){const li=document.createElement('li');li.textContent=work;list.append(li)}box.append(list);const due=document.createElement('strong');due.textContent='Pending · '+money(b.amount);box.append(due);el('bills').append(box)}
+  for(const b of data.bills){
+   const box=document.createElement('div');box.className='bill';
+   const title=document.createElement('strong');title.textContent=b.source+' · '+String(b.date||'').slice(0,10);box.append(title);
+   const workLabel=document.createElement('div');workLabel.textContent='Work';workLabel.style.cssText='font-weight:700;margin-top:10px';box.append(workLabel);
+   const workItems=String(b.work||'').split(/,\s*/).filter(Boolean);
+   if(workItems.length){const list=document.createElement('ul');for(const work of workItems){const li=document.createElement('li');li.textContent=work;list.append(li)}box.append(list)}
+   else{const empty=document.createElement('p');empty.textContent='Work details unavailable';box.append(empty)}
+   const due=document.createElement('strong');due.textContent='Pending · '+money(b.amount);box.append(due);el('bills').append(box);
+  }
   if(location.hash.length>1){
    const uri='upi://pay?'+new URLSearchParams({pa:data.upi,pn:'Vaishnav Motors',am:total.toFixed(2),cu:'INR'});
    const qr=qrcodegen.QrCode.encodeText(uri,qrcodegen.QrCode.Ecc.MEDIUM);
