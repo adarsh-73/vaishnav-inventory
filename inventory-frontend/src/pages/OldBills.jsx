@@ -21,7 +21,6 @@ async function fetchPendingPages(path) {
 
 function DueReminder({ row, onClose }) {
   const [bills, setBills] = useState([]);
-  const [phone, setPhone] = useState(row.kind === "bill" ? row.invoice.customer?.mobileNumber || "" : "");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [upi, setUpi] = useState(() => localStorage.getItem("reminderUpiId") || "7985433770@hdfc");
@@ -58,32 +57,8 @@ function DueReminder({ row, onClose }) {
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const paymentUri = `upi://pay?${new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
-  const [detailUrl, setDetailUrl] = useState("");
-  const [linkBusy, setLinkBusy] = useState(false);
-  const linkPromise = useRef(null);
-  useEffect(() => {
-    let active = true;
-    setDetailUrl("");
-    setWhatsappUrl("");
-    linkPromise.current = null;
-    if (!loading && validUpi && bills.length) {
-      setLinkBusy(true);
-      createReminderDetailUrl(row.party, bills, upi.trim(), qrRef.current?.querySelector('svg')).then(url => {
-        if (active) setDetailUrl(url);
-      }).catch(() => { if (active) setError("Details link nahi bana. Dobara try karo."); })
-        .finally(() => { if (active) setLinkBusy(false); });
-    } else setLinkBusy(false);
-    return () => { active = false; };
-  }, [loading, validUpi, bills, upi, row.party]);
   async function getDetailUrl() {
-    if (detailUrl) return detailUrl;
-    if (!linkPromise.current) {
-      linkPromise.current = createReminderDetailUrl(row.party, bills, upi.trim(), qrRef.current?.querySelector('svg'))
-        .then(url => { setDetailUrl(url); return url; })
-        .finally(() => { linkPromise.current = null; setLinkBusy(false); });
-      setLinkBusy(true);
-    }
-    return linkPromise.current;
+    return createReminderDetailUrl(row.party, bills, upi.trim());
   }
   async function downloadBanner(share = false) {
     if (!validUpi || !qrRef.current) { setError("Sahi UPI ID daalo."); return; }
@@ -98,41 +73,16 @@ function DueReminder({ row, onClose }) {
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d");
-        const ctxFont = '28px sans-serif';
-        ctx.font = ctxFont;
-        const sections = bills.map(b => {
-          const lines = []; let line = '';
-          for (const word of String(b.work || 'Work details unavailable').split(/\s+/)) {
-            const next = line ? `${line} ${word}` : word;
-            if (line && ctx.measureText(next).width > 850) { lines.push(line); line = word; }
-            else line = next;
-          }
-          if (line) lines.push(line);
-          return { ...b, lines };
-        });
-        const extraHeight = sections.reduce((sum, b) => sum + 100 + b.lines.length * 38, 0);
-        canvas.width = 1000; canvas.height = 950 + extraHeight;
+        canvas.width = 1000; canvas.height = 880;
         ctx.fillStyle = "#f5e9d3"; ctx.fillRect(0, 0, 1000, canvas.height);
         ctx.fillStyle = "#392014"; ctx.fillRect(0, 0, 1000, 190);
         ctx.fillStyle = "#f4d48c"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
         ctx.fillStyle = "#f4d48c"; ctx.font = "30px sans-serif"; ctx.fillText("PAYMENT REMINDER", 55, 142);
         ctx.fillStyle = "#422717"; ctx.font = "bold 36px sans-serif"; ctx.fillText(String(row.party || "Customer"), 55, 255, 890);
         ctx.fillStyle = "#70451f"; ctx.fillRect(40, 278, 920, 105);
-        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total bill  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
-        ctx.font = "24px sans-serif"; ctx.fillText("Open price for more details (link in message)", 65, 362, 865);
-        let y = 420;
-        for (const b of sections) {
-          ctx.fillStyle = '#fffaf0'; ctx.fillRect(40, y, 920, 90 + b.lines.length * 38);
-          ctx.fillStyle = '#70451f'; ctx.font = 'bold 28px sans-serif';
-          ctx.fillText(`${b.source}  |  ${String(b.date || '').slice(0, 10)}`, 65, y + 34, 870);
-          ctx.font = ctxFont; ctx.fillStyle = '#422717';
-          for (let i = 0; i < b.lines.length; i++) {
-            ctx.fillText(b.lines[i], 65, y + 72 + i * 38, 870);
-          }
-          ctx.font = 'bold 28px sans-serif'; ctx.fillStyle = '#70451f';
-          ctx.fillText(`Pending: Rs. ${b.amount.toLocaleString('en-IN')}`, 65, y + 76 + b.lines.length * 38, 870);
-          y += 100 + b.lines.length * 38;
-        }
+        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total pending  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
+        ctx.font = "24px sans-serif"; ctx.fillText("Open link below for bill details", 65, 362, 865);
+        const y = 420;
         ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
         ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
         ctx.fillStyle = "#70451f"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
@@ -144,44 +94,33 @@ function DueReminder({ row, onClose }) {
         const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
         if (share && navigator.canShare?.({ files: [file] })) {
           const url = await getDetailUrl();
-          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal pending Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${url}` });
+          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal pending Rs. ${total.toLocaleString("en-IN")}\nOpen for bill details: ${url}` });
           setNotice("Share complete.");
           return;
+        }
+        if (share) {
+          const detail = await getDetailUrl();
+          await navigator.clipboard.writeText(detail);
         }
         const downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement("a"); link.href = downloadUrl; link.download = "Vaishnav-Payment-Reminder.png"; link.click();
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-        setNotice("Banner download ho gaya. WhatsApp mein image attach karein.");
+        setNotice(share ? "Banner download ho gaya aur details link copy ho gaya. WhatsApp mein dono bhejein." : "Banner download ho gaya. WhatsApp mein image attach karein.");
       } finally { URL.revokeObjectURL(url); }
     } catch { setError("Banner download nahi hua. Dobara try karo."); }
     finally { setExporting(false); }
   }
-  async function send() {
-    let number = phone.replace(/\D/g, "");
-    if (number.length === 10) number = `91${number}`;
-    if (number.length < 11 || number.length > 15) { setError("Sahi WhatsApp number daalo."); return; }
-    localStorage.setItem("reminderUpiId", upi.trim());
-    try {
-      const url = await getDetailUrl();
-      const message = `*VAISHNAV MOTORS*\n*PAYMENT REMINDER*\n\nDear ${row.party},\n\n*Total pending Rs. ${total.toLocaleString("en-IN")}*\nOpen price for more details\n${url}\n\nPlease clear your pending balance. Thank you.`;
-      setNotice("Link ready. WhatsApp open karein.");
-      setWhatsappUrl(`https://wa.me/${number}?text=${encodeURIComponent(message)}`);
-    } catch (e) { setError(e.message); }
-  }
-  const [whatsappUrl, setWhatsappUrl] = useState("");
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
       <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
       {!loading && <p><strong>{bills.length} pending entries · ₹ {total.toLocaleString("en-IN")} total</strong></p>}
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
-      {!loading && validUpi && <div style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Open price for more details</div>{detailUrl && <a style={{ color: "#fff4dc" }} href={detailUrl} target="_blank" rel="noopener noreferrer">Open details →</a>}</div>}
-      <label>Payment UPI ID <input value={upi} onChange={e => { setUpi(e.target.value); setDetailUrl(""); setWhatsappUrl(""); }} placeholder="name@bank" /></label>
+      {!loading && validUpi && <div style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Bill details link banner ke saath share hoga</div></div>}
+      <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
       {!loading && validUpi && total > 0 && <div ref={qrRef} style={{ padding: 12, textAlign: "center", background: "white" }}><QRCodeSVG value={paymentUri} size={160} includeMargin /><div>Scan to pay ₹ {total.toLocaleString("en-IN")}</div></div>}
-      <label>WhatsApp number <input type="tel" value={phone} onChange={e => { setPhone(e.target.value); if (!loading && bills.length) setError(""); }} placeholder="Mobile number" /></label>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {whatsappUrl && <p><a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp</a></p>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button type="button" disabled={loading || exporting || linkBusy || !validUpi || !bills.length} onClick={() => downloadBanner(true)}>Share payment banner</button><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(false)}>Download banner</button><button type="button" disabled={loading || linkBusy || !bills.length || !validUpi} onClick={send}>{linkBusy ? "Preparing link..." : "Prepare WhatsApp message"}</button><button type="button" onClick={onClose}>Close</button></div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(true)}>{exporting ? "Preparing..." : "Share payment banner"}</button><button type="button" onClick={onClose}>Close</button></div>
     </section>
   </div>;
 }

@@ -1,16 +1,24 @@
-import { API_BASE } from "./api";
-
-export async function createReminderDetailUrl(party, bills, upi, qr) {
-  const paths = qr?.querySelectorAll('path');
-  const response = await fetch(`${API_BASE}/payment-statements`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ party, upi, qrPath: paths?.[paths.length - 1]?.getAttribute('d'),
-      qrViewBox: qr?.getAttribute('viewBox'), bills: bills.map(({ source, date, amount, work }) => ({ source, date, amount, work })) })
-  });
-  if (!response.ok) throw new Error("Details link nahi bana. Dobara try karo.");
-  const { id } = await response.json();
-  if (!id) throw new Error("Details link nahi bana.");
-  return `${window.location.origin}/payment-detail.html?id=${encodeURIComponent(id)}`;
+export async function createReminderDetailUrl(party, bills, upi) {
+  const rows = bills.map(({ source, date, amount, work }) => [source, String(date || "").slice(0, 10), amount, work]);
+  const bytes = new TextEncoder().encode(JSON.stringify([party, upi, rows]));
+  const encode = data => {
+    let binary = "";
+    for (const byte of data) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  let payload = "j" + encode(bytes);
+  if (typeof CompressionStream !== "undefined") {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+      const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+      const candidate = "g" + encode(compressed);
+      if (candidate.length < payload.length) payload = candidate;
+    } catch { /* Plain encoding remains available. */ }
+  }
+  const base = window.location.hostname === "vaishnav-inventory-frontend.onrender.com"
+    ? "https://adarsh-73.github.io/vaishnav-inventory"
+    : window.location.origin;
+  return `${base}/payment-detail.html#${payload}`;
 }
 
 export async function readReminderDetail() {
