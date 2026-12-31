@@ -4,7 +4,6 @@ import { API_BASE } from "../utils/api";
 import { printInvoiceElement, invoiceInkPrintStyles } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
-import { QRCodeSVG } from "qrcode.react";
 import { createReminderDetailUrl } from "../utils/paymentReminder";
 
 async function fetchPendingPages(path) {
@@ -24,9 +23,6 @@ function DueReminder({ row, onClose }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [upi, setUpi] = useState(() => localStorage.getItem("reminderUpiId") || "7985433770@hdfc");
-  const qrRef = useRef(null);
-  const [exporting, setExporting] = useState(false);
-  const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
     async function load() {
@@ -56,71 +52,79 @@ function DueReminder({ row, onClose }) {
   }, [row]);
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
-  const paymentUri = `upi://pay?${new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
-  async function getDetailUrl() {
-    return createReminderDetailUrl(row.party, bills, upi.trim());
-  }
-  async function downloadBanner(share = false) {
-    if (!validUpi || !qrRef.current) { setError("Sahi UPI ID daalo."); return; }
-    setExporting(true);
+  const [detailUrl, setDetailUrl] = useState("");
+  const [bannerFile, setBannerFile] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setDetailUrl("");
+    if (!loading && validUpi && bills.length) {
+      createReminderDetailUrl(row.party, bills, upi.trim())
+        .then(url => { if (active) setDetailUrl(url); })
+        .catch(() => { if (active) setError("Details link nahi bana. Dobara try karo."); });
+    }
+    return () => { active = false; };
+  }, [loading, validUpi, bills, upi, row.party]);
+  const message = "VAISHNAV MOTORS\nTotal pending Rs. " + total.toLocaleString("en-IN") + "\nMore details\n" + detailUrl;
+  const whatsappUrl = detailUrl ? "https://wa.me/?text=" + encodeURIComponent(message) : "";
+  useEffect(() => {
+    if (loading || !bills.length) return undefined;
+    let active = true;
+    setBannerFile(null);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1000;
+    canvas.height = 440;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+    const gradient = ctx.createLinearGradient(0, 0, 1000, 440);
+    gradient.addColorStop(0, "#392014");
+    gradient.addColorStop(1, "#70451f");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1000, 440);
+    ctx.strokeStyle = "#d5ad63";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(20, 20, 960, 400);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4d48c";
+    ctx.font = "bold 43px Georgia";
+    ctx.fillText("VAISHNAV MOTORS", 500, 93, 880);
+    ctx.font = "25px sans-serif";
+    ctx.fillText("PAYMENT REMINDER", 500, 144);
+    ctx.fillStyle = "#fff4dc";
+    ctx.font = "30px sans-serif";
+    ctx.fillText("Total pending", 500, 220);
+    ctx.fillStyle = "#f4d48c";
+    ctx.font = "bold 62px sans-serif";
+    ctx.fillText("Rs. " + total.toLocaleString("en-IN"), 500, 300, 880);
+    ctx.font = "25px sans-serif";
+    ctx.fillText("More details · See link below", 500, 375);
+    canvas.toBlob(blob => {
+      if (active && blob) setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" }));
+    }, "image/png");
+    return () => { active = false; };
+  }, [loading, bills, total]);
+  async function shareBanner() {
+    localStorage.setItem("reminderUpiId", upi.trim());
     try {
-      setError(""); setNotice("");
-      localStorage.setItem("reminderUpiId", upi.trim());
-      const svg = new XMLSerializer().serializeToString(qrRef.current.querySelector("svg"));
-      const image = new Image();
-      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-      try {
-        await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        canvas.width = 1000; canvas.height = 880;
-        ctx.fillStyle = "#f5e9d3"; ctx.fillRect(0, 0, 1000, canvas.height);
-        ctx.fillStyle = "#392014"; ctx.fillRect(0, 0, 1000, 190);
-        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
-        ctx.fillStyle = "#f4d48c"; ctx.font = "30px sans-serif"; ctx.fillText("PAYMENT REMINDER", 55, 142);
-        ctx.fillStyle = "#422717"; ctx.font = "bold 36px sans-serif"; ctx.fillText(String(row.party || "Customer"), 55, 255, 890);
-        ctx.fillStyle = "#70451f"; ctx.fillRect(40, 278, 920, 105);
-        ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total pending  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
-        ctx.font = "24px sans-serif"; ctx.fillText("Open link below for bill details", 65, 362, 865);
-        const y = 420;
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
-        ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
-        ctx.fillStyle = "#70451f"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
-        ctx.fillText("Scan to pay via UPI", 500, y + 350);
-        ctx.font = "24px sans-serif"; ctx.fillText(upi.trim(), 500, y + 387);
-        ctx.fillText("Please clear your pending balance. Thank you.", 500, y + 430);
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-        if (!blob) throw new Error("Banner nahi bana.");
-        const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
-        if (share && navigator.canShare?.({ files: [file] })) {
-          const url = await getDetailUrl();
-          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal pending Rs. ${total.toLocaleString("en-IN")}\nOpen for bill details: ${url}` });
-          setNotice("Share complete.");
-          return;
-        }
-        if (share) {
-          const detail = await getDetailUrl();
-          await navigator.clipboard.writeText(detail);
-        }
-        const downloadUrl = URL.createObjectURL(blob);
-        const link = document.createElement("a"); link.href = downloadUrl; link.download = "Vaishnav-Payment-Reminder.png"; link.click();
-        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-        setNotice(share ? "Banner download ho gaya aur details link copy ho gaya. WhatsApp mein dono bhejein." : "Banner download ho gaya. WhatsApp mein image attach karein.");
-      } finally { URL.revokeObjectURL(url); }
-    } catch { setError("Banner download nahi hua. Dobara try karo."); }
-    finally { setExporting(false); }
+      await navigator.share({ files: [bannerFile], text: message });
+    } catch (e) {
+      if (e.name !== "AbortError") setError("Banner share nahi hua. WhatsApp link se message bhej sakte hain.");
+    }
   }
+  const canShareBanner = Boolean(bannerFile && navigator.canShare?.({ files: [bannerFile] }) && navigator.share);
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
       <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
       {!loading && <p><strong>{bills.length} pending entries · ₹ {total.toLocaleString("en-IN")} total</strong></p>}
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
-      {!loading && validUpi && <div style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Bill details link banner ke saath share hoga</div></div>}
       <label>Payment UPI ID <input value={upi} onChange={e => setUpi(e.target.value)} placeholder="name@bank" /></label>
-      {!loading && validUpi && total > 0 && <div ref={qrRef} style={{ padding: 12, textAlign: "center", background: "white" }}><QRCodeSVG value={paymentUri} size={160} includeMargin /><div>Scan to pay ₹ {total.toLocaleString("en-IN")}</div></div>}
       {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button type="button" disabled={loading || exporting || !validUpi || !bills.length} onClick={() => downloadBanner(true)}>{exporting ? "Preparing..." : "Share payment banner"}</button><button type="button" onClick={onClose}>Close</button></div>
+      <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+        {whatsappUrl && validUpi ? <>
+          {canShareBanner && <button type="button" onClick={shareBanner}>Share banner</button>}
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => localStorage.setItem("reminderUpiId", upi.trim())}>{canShareBanner ? "WhatsApp text link" : "Send on WhatsApp"}</a>
+        </> : <span>{loading ? "Loading..." : "Details link unavailable"}</span>}
+        <button type="button" onClick={onClose}>Close</button>
+      </div>
     </section>
   </div>;
 }
