@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { todayDate } from '../utils/storage';
 import { API_BASE, getInvoiceBusinessCategory, getInvoiceCategoryTotals, inferInvoiceItemCategory, isServiceText } from '../utils/api';
-import { printInvoiceElement } from '../utils/printInvoice';
+import { printInvoiceElement, invoiceInkPrintStyles } from '../utils/printInvoice';
 import { createInvoicePdf } from '../utils/invoicePdf';
 import { QRCodeSVG } from 'qrcode.react';
 import { FaCarSide } from 'react-icons/fa';
@@ -548,6 +548,7 @@ export default function VaishnavFinalInvoice() {
         @page { size: A4 portrait; margin: 7mm; }
 
         @media print {
+          ${invoiceInkPrintStyles}
           html, body, #root {
             width: 196mm !important;
             min-height: 283mm !important;
@@ -741,7 +742,7 @@ export default function VaishnavFinalInvoice() {
         {/* BRAND HEADER SECTION */}
         <div style={styles.headerRow}>
           <div style={{ width: '130px', display: 'flex', justifyContent: 'center' }}>
-            <div style={styles.printSafeLogo}>
+            <div data-print-badge style={styles.printSafeLogo}>
               <div style={styles.printSafeLogoInner}><FaCarSide /></div>
               <div style={styles.printSafeLogoTop}>PREMIUM</div>
               <div style={styles.printSafeLogoBottom}>DETAILING</div>
@@ -764,7 +765,7 @@ export default function VaishnavFinalInvoice() {
           </div>
 
           <div style={styles.headerRightCarAsset}>
-            <div style={styles.premiumBadgePanel}>
+            <div data-print-badge style={styles.premiumBadgePanel}>
               <div style={styles.premiumBadgeTop}>PREMIUM</div>
               <div style={styles.premiumBadgeCircle}>
                 <div style={styles.premiumBadgeInner}><FaCarSide /></div>
@@ -816,7 +817,7 @@ export default function VaishnavFinalInvoice() {
 
         {/* DATA TABLE */}
         <div style={styles.tableBorderBoxContainerFrame}>
-          <div style={styles.tableCenterWatermarkBg}><FaCarSide /></div>
+          <div data-print-watermark style={styles.tableCenterWatermarkBg}><FaCarSide /></div>
           <table style={styles.ledgerMainTableElement}>
             <thead>
               <tr style={styles.tableHeaderRowBackgroundStrip}>
@@ -864,7 +865,7 @@ export default function VaishnavFinalInvoice() {
               <div style={styles.totalLine}><span>Subtotal</span><strong>₹ {subTotalAmount}</strong></div>
               {discountValue > 0 && <div style={styles.discountLine}><span>Discount{discountNote ? ` (${discountNote})` : ""}</span><strong>- ₹ {discountValue}</strong></div>}
             </div>
-            <div style={styles.totalLabelBlockBackgroundCell}>TOTAL AMOUNT</div>
+            <div data-print-total style={styles.totalLabelBlockBackgroundCell}>TOTAL AMOUNT</div>
             <div style={styles.totalValueDisplayDigits}>₹ {totalAmount}</div>
           </div>
           <div style={styles.paymentSummaryLine}>

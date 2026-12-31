@@ -1,3 +1,53 @@
+// Use ink-friendly text and rules even when the printer omits backgrounds.
+export const invoiceInkPrintStyles = `
+  .invoice-print-sheet, #old-bill-print-sheet,
+  .invoice-print-sheet *, #old-bill-print-sheet * {
+    color: #111 !important;
+    background: white !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+  .invoice-print-sheet, #old-bill-print-sheet {
+    background: white !important;
+    border-color: #222 !important;
+    outline: .35mm solid #555 !important;
+    outline-offset: -3mm !important;
+  }
+  .invoice-print-sheet th, #old-bill-print-sheet th {
+    background: white !important;
+    color: #111 !important;
+    border-top: 1.5pt solid #222 !important;
+    border-bottom: 1.5pt solid #222 !important;
+    border-right: .6pt solid #555 !important;
+    font-weight: 800 !important;
+  }
+  .invoice-print-sheet td, #old-bill-print-sheet td {
+    border-color: #666 !important;
+  }
+  .invoice-print-sheet tr, #old-bill-print-sheet tr {
+    border-bottom: .6pt solid #777 !important;
+  }
+  .invoice-print-sheet table, #old-bill-print-sheet table {
+    border-collapse: collapse !important;
+  }
+  .invoice-print-sheet [data-print-watermark] {
+    display: none !important;
+  }
+  .invoice-print-sheet [data-print-badge] {
+    background: white !important;
+    border: 1.5pt solid #333 !important;
+  }
+  .invoice-print-sheet [data-print-total], #old-bill-print-sheet [data-print-total] {
+    background: white !important;
+    border: 1.5pt solid #222 !important;
+    font-weight: 800 !important;
+  }
+  .invoice-print-sheet svg, #old-bill-print-sheet svg {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+`;
+
 export function printInvoiceElement(elementId, title = "Vaishnav Premium Invoice") {
   const source = document.getElementById(elementId);
   if (!source) throw new Error("Printable bill sheet nahi mila.");
@@ -52,6 +102,7 @@ export function printInvoiceElement(elementId, title = "Vaishnav Premium Invoice
           @media print {
             html, body { width: 194mm !important; min-height: 281mm !important; background: #fff !important; }
             body { display: block !important; }
+            ${invoiceInkPrintStyles}
           }
         </style>
       </head>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { API_BASE } from "../utils/api";
-import { printInvoiceElement } from "../utils/printInvoice";
+import { printInvoiceElement, invoiceInkPrintStyles } from "../utils/printInvoice";
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
@@ -780,6 +780,7 @@ function OldBills() {
       <style>{`
         @page { size: A4 portrait; margin: 7mm; }
         @media print {
+          ${invoiceInkPrintStyles}
           .no-print { display: none !important; }
           html, body, #root { width: 196mm !important; min-height: 283mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
           .app-sidebar { display: none !important; }
@@ -1179,7 +1180,7 @@ function OldBills() {
             </tbody>
           </table>
 
-          <div style={totalBlock}>
+          <div data-print-total style={totalBlock}>
             <div>Total: Rs. {selectedInvoice.totalAmount || 0}/-</div>
             <div>Paid: Rs. {selectedInvoice.paidAmount || 0}/-</div>
             <div>Balance: Rs. {selectedInvoice.remainingAmount || 0}/-</div>
