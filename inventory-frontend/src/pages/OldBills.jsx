@@ -162,18 +162,10 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   async function sendReminder() {
     if (!detailUrl || !bannerFile) return;
     localStorage.setItem("reminderUpiId", upi.trim());
-    if (navigator.share && navigator.canShare?.({ files: [bannerFile] })) {
-      try {
-        await navigator.share({ files: [bannerFile], text: message });
-      } catch (e) {
-        if (e.name !== "AbortError") setError("Share nahi hua. Dobara try karein.");
-      }
-      return;
-    }
-    // WhatsApp's web link accepts text only. Download the image for attachment.
-    saveBanner();
+    // WhatsApp may discard text when sharing a file. Open a text message
+    // explicitly so the details URL remains in the chat.
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-    setError("WhatsApp mein downloaded banner attach karein. Details link message mein hai.");
+    saveBanner();
   }
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
