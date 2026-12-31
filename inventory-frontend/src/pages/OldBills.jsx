@@ -54,7 +54,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
     linkPromise.current = null;
     if (!loading && validUpi && bills.length) {
       setLinkBusy(true);
-      createReminderDetailUrl(row.party, bills, upi.trim()).then(url => {
+      createReminderDetailUrl(row.party, bills, upi.trim(), qrRef.current?.querySelector('svg')).then(url => {
         if (active) setDetailUrl(url);
       }).catch(() => { if (active) setError("Details link nahi bana. Dobara try karo."); })
         .finally(() => { if (active) setLinkBusy(false); });
@@ -64,7 +64,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
   async function getDetailUrl() {
     if (detailUrl) return detailUrl;
     if (!linkPromise.current) {
-      linkPromise.current = createReminderDetailUrl(row.party, bills, upi.trim())
+      linkPromise.current = createReminderDetailUrl(row.party, bills, upi.trim(), qrRef.current?.querySelector('svg'))
         .then(url => { setDetailUrl(url); return url; })
         .finally(() => { linkPromise.current = null; setLinkBusy(false); });
       setLinkBusy(true);
@@ -84,20 +84,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d");
-        ctx.font = "30px sans-serif";
-        const wrap = (value, width) => {
-          const lines = []; let line = "";
-          for (const word of String(value).split(/\s+/)) {
-            const candidate = line ? `${line} ${word}` : word;
-            if (line && ctx.measureText(candidate).width > width) { lines.push(line); line = word; }
-            else line = candidate;
-          }
-          if (line) lines.push(line);
-          return lines;
-        };
-        const sections = bills.map(b => ({ ...b, lines: wrap(b.work || "Work details unavailable", 850) }));
-        const contentHeight = sections.reduce((h, b) => h + 100 + b.lines.length * 42, 0);
-        canvas.width = 1000; canvas.height = 900 + contentHeight;
+        canvas.width = 1000; canvas.height = 950;
         ctx.fillStyle = "#f5e9d3"; ctx.fillRect(0, 0, 1000, canvas.height);
         ctx.fillStyle = "#392014"; ctx.fillRect(0, 0, 1000, 190);
         ctx.fillStyle = "#f4d48c"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
@@ -106,17 +93,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
         ctx.fillStyle = "#70451f"; ctx.fillRect(40, 278, 920, 105);
         ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total bill  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
         ctx.font = "24px sans-serif"; ctx.fillText("Open price for more details (link in message)", 65, 362, 865);
-        let y = 390;
-        for (const b of sections) {
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(40, y - 30, 920, 85 + b.lines.length * 42);
-          ctx.fillStyle = "#70451f"; ctx.font = "bold 28px sans-serif";
-          ctx.fillText(`${b.source}  |  ${String(b.date || "").slice(0, 10)}`, 65, y + 5, 870);
-          ctx.font = "30px sans-serif"; ctx.fillStyle = "#334155";
-          b.lines.forEach((line, index) => ctx.fillText(line, 65, y + 48 + index * 42, 860));
-          ctx.font = "bold 28px sans-serif"; ctx.fillStyle = "#9a3412";
-          ctx.fillText(`Pending: Rs. ${b.amount.toLocaleString("en-IN")}`, 65, y + 54 + b.lines.length * 42);
-          y += 100 + b.lines.length * 42;
-        }
+        const y = 420;
         ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
         ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
         ctx.fillStyle = "#70451f"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
@@ -127,9 +104,8 @@ function DueReminder({ row, dailyEntries, onClose }) {
         if (!blob) throw new Error("Banner nahi bana.");
         const file = new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" });
         if (share && navigator.canShare?.({ files: [file] })) {
-          const detail = bills.map(b => `${b.source}: ${b.work || "Work details unavailable"} | Pending Rs. ${b.amount.toLocaleString("en-IN")}`).join("\n");
           const url = await getDetailUrl();
-          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal bill Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${url}\n${detail}\nPlease pay your pending balance.` });
+          await navigator.share({ files: [file], text: `VAISHNAV MOTORS\nTotal pending Rs. ${total.toLocaleString("en-IN")}\nOpen price for more details: ${url}` });
           setNotice("Share complete.");
           return;
         }

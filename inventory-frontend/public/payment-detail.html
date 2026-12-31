@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vaishnav Motors · Payment reminder</title>
+<meta property="og:title" content="Vaishnav Motors · Payment reminder"><meta property="og:description" content="Open your bill details and payment QR.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5e9d3;color:#422717;font:16px system-ui,sans-serif;padding:16px 12px}main{max-width:520px;margin:auto;background:#fffaf0;border:2px solid #b68a42;border-radius:18px;overflow:hidden}header{padding:22px;background:linear-gradient(120deg,#392014,#70451f);color:#f4d48c}header strong{font-size:25px}section,footer{padding:18px 22px}.total{background:#70451f;color:#f4d48c;border-radius:12px;padding:16px;margin:14px 0}.total strong{font-size:30px}.bill{border-top:1px solid #d6bb86;padding:14px 0}li{margin:5px 0}footer{text-align:center;border-top:1px solid #d6bb86}footer img{width:180px;height:180px;background:white}a{color:#70451f}#status{padding:12px 0}
+</style></head><body><main><header><strong>VAISHNAV MOTORS</strong><div>Payment reminder</div></header><section><div id="customer"></div><div class="total"><div>Total pending</div><strong id="total">Loading…</strong></div><h2>Bill details</h2><div id="bills"></div><p id="status" role="status"></p></section><footer hidden><img id="qr" alt="UPI payment QR"><div><strong>Scan to pay</strong></div><div id="upi"></div><p><a id="pay">Open UPI payment app</a></p></footer></main>
+<script>
+const id=new URLSearchParams(location.search).get('id');
+const api='https://vaishnav-inventory.onrender.com';
+const el=id=>document.getElementById(id);
+async function load(){
+ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){el('total').textContent='Invalid link';return;}
+ try{
+  const r=await fetch(api+'/payment-statements/'+encodeURIComponent(id));if(!r.ok)throw Error();
+  const data=await r.json();const total=data.bills.reduce((s,b)=>s+Number(b.amount||0),0);
+  const money=n=>'₹ '+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2});
+  el('customer').textContent='Customer · '+data.party;el('total').textContent=money(total);
+  for(const b of data.bills){const box=document.createElement('div');box.className='bill';const title=document.createElement('strong');title.textContent=b.source+' · '+String(b.date||'').slice(0,10);box.append(title);const list=document.createElement('ul');for(const work of String(b.work||'').split(/,\s*/).filter(Boolean)){const li=document.createElement('li');li.textContent=work;list.append(li)}box.append(list);const due=document.createElement('strong');due.textContent='Pending · '+money(b.amount);box.append(due);el('bills').append(box)}
+  if(data.qrPath&&/^[M0-9 ,.hvmzHVMZ-]+$/.test(data.qrPath)){
+   const viewBox=/^0 0 \d+ \d+$/.test(data.qrViewBox||'')?data.qrViewBox:'0 0 256 256';
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+viewBox+'"><path fill="white" d="M0 0h999v999H0z"/><path fill="black" d="'+data.qrPath+'"/></svg>';
+   el('qr').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);document.querySelector('footer').hidden=false;el('upi').textContent=data.upi;
+   el('pay').href='upi://pay?'+new URLSearchParams({pa:data.upi,pn:'Vaishnav Motors',am:total.toFixed(2),cu:'INR'});
+  }
+ }catch{el('total').textContent='Unavailable';el('status').textContent='Details could not load. Please refresh.';}
+}
+load();
+</script></body></html>

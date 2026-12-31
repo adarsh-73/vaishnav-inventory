@@ -1,20 +1,16 @@
-function encode(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
+import { API_BASE } from "./api";
 
-export async function createReminderDetailUrl(party, bills, upi) {
-  const data = [party, upi, bills.map(b => [b.source, String(b.date || "").slice(0, 10), b.amount, b.work])];
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
-  let payload = `j${encode(bytes)}`;
-  if (typeof CompressionStream !== "undefined") {
-    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
-    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-    const candidate = `g${encode(compressed)}`;
-    if (candidate.length < payload.length) payload = candidate;
-  }
-  return `${window.location.origin}/payment-detail#${payload}`;
+export async function createReminderDetailUrl(party, bills, upi, qr) {
+  const paths = qr?.querySelectorAll('path');
+  const response = await fetch(`${API_BASE}/payment-statements`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ party, upi, qrPath: paths?.[paths.length - 1]?.getAttribute('d'),
+      qrViewBox: qr?.getAttribute('viewBox'), bills: bills.map(({ source, date, amount, work }) => ({ source, date, amount, work })) })
+  });
+  if (!response.ok) throw new Error("Details link nahi bana. Dobara try karo.");
+  const { id } = await response.json();
+  if (!id) throw new Error("Details link nahi bana.");
+  return `${window.location.origin}/payment-detail.html?id=${encodeURIComponent(id)}`;
 }
 
 export async function readReminderDetail() {
