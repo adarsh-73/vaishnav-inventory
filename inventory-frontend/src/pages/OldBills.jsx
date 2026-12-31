@@ -7,7 +7,7 @@ import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
 import { createReminderDetailUrl } from "../utils/paymentReminder";
 
-function DueReminder({ row, dailyEntries, onClose }) {
+function DueReminder({ row, onClose }) {
   const [bills, setBills] = useState([]);
   const [phone, setPhone] = useState(row.kind === "bill" ? row.invoice.customer?.mobileNumber || "" : "");
   const [loading, setLoading] = useState(true);
@@ -21,15 +21,22 @@ function DueReminder({ row, dailyEntries, onClose }) {
     async function load() {
       try {
         const found = [];
+        const dailyEntries = [];
         const customerId = row.kind === "bill" ? row.invoice.customer?.id : null;
-        for (let page = 0; ; page++) {
-          const response = await fetch(`${API_BASE}/invoices/pending-udhar?size=300&page=${page}`);
+        async function loadPages(path, consume) {
+          for (let page = 0; ; page++) {
+          const response = await fetch(`${API_BASE}${path}?size=300&page=${page}`);
           if (!response.ok) throw new Error("Pending bills load nahi hue. Dobara try karo.");
           const data = await response.json();
           if (!Array.isArray(data)) throw new Error("Pending bills load nahi hue.");
-          found.push(...data.filter(b => customerId != null ? b.customer?.id === customerId : normalizeParty(b.customer?.customerName || "Customer") === normalizeParty(row.party)));
+          consume(data);
           if (data.length < 300) break;
+          }
         }
+        await Promise.all([
+          loadPages("/invoices/pending-udhar", data => found.push(...data.filter(b => customerId != null ? b.customer?.id === customerId : normalizeParty(b.customer?.customerName || "Customer") === normalizeParty(row.party)))),
+          loadPages("/daily-book/udhar", data => dailyEntries.push(...data.filter(e => normalizeParty(e.partyName || "Party") === normalizeParty(row.party))))
+        ]);
         if (active) {
           const unique = [...new Map(found.map(b => [b.id, b])).values()];
           const manual = dailyEntries.filter(e => e.paymentStatus === "udhar" && normalizeParty(e.partyName || "Party") === normalizeParty(row.party) && !String(e.note || "").toLowerCase().includes("invoice "));
@@ -40,7 +47,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
     }
     load();
     return () => { active = false; };
-  }, [row, dailyEntries]);
+  }, [row]);
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const paymentUri = `upi://pay?${new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" })}`;
@@ -84,7 +91,20 @@ function DueReminder({ row, dailyEntries, onClose }) {
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d");
-        canvas.width = 1000; canvas.height = 950;
+        const ctxFont = '28px sans-serif';
+        ctx.font = ctxFont;
+        const sections = bills.map(b => {
+          const lines = []; let line = '';
+          for (const word of String(b.work || 'Work details unavailable').split(/\s+/)) {
+            const next = line ? `${line} ${word}` : word;
+            if (line && ctx.measureText(next).width > 850) { lines.push(line); line = word; }
+            else line = next;
+          }
+          if (line) lines.push(line);
+          return { ...b, lines };
+        });
+        const extraHeight = sections.reduce((sum, b) => sum + 100 + b.lines.length * 38, 0);
+        canvas.width = 1000; canvas.height = 950 + extraHeight;
         ctx.fillStyle = "#f5e9d3"; ctx.fillRect(0, 0, 1000, canvas.height);
         ctx.fillStyle = "#392014"; ctx.fillRect(0, 0, 1000, 190);
         ctx.fillStyle = "#f4d48c"; ctx.font = "bold 48px sans-serif"; ctx.fillText("VAISHNAV MOTORS", 55, 78);
@@ -93,7 +113,19 @@ function DueReminder({ row, dailyEntries, onClose }) {
         ctx.fillStyle = "#70451f"; ctx.fillRect(40, 278, 920, 105);
         ctx.fillStyle = "#f4d48c"; ctx.font = "bold 44px sans-serif"; ctx.fillText(`Total bill  Rs. ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 65, 327, 865);
         ctx.font = "24px sans-serif"; ctx.fillText("Open price for more details (link in message)", 65, 362, 865);
-        const y = 420;
+        let y = 420;
+        for (const b of sections) {
+          ctx.fillStyle = '#fffaf0'; ctx.fillRect(40, y, 920, 90 + b.lines.length * 38);
+          ctx.fillStyle = '#70451f'; ctx.font = 'bold 28px sans-serif';
+          ctx.fillText(`${b.source}  |  ${String(b.date || '').slice(0, 10)}`, 65, y + 34, 870);
+          ctx.font = ctxFont; ctx.fillStyle = '#422717';
+          for (let i = 0; i < b.lines.length; i++) {
+            ctx.fillText(b.lines[i], 65, y + 72 + i * 38, 870);
+          }
+          ctx.font = 'bold 28px sans-serif'; ctx.fillStyle = '#70451f';
+          ctx.fillText(`Pending: Rs. ${b.amount.toLocaleString('en-IN')}`, 65, y + 76 + b.lines.length * 38, 870);
+          y += 100 + b.lines.length * 38;
+        }
         ctx.fillStyle = "#ffffff"; ctx.fillRect(345, y + 5, 310, 310);
         ctx.imageSmoothingEnabled = false; ctx.drawImage(image, 355, y + 15, 290, 290);
         ctx.fillStyle = "#70451f"; ctx.textAlign = "center"; ctx.font = "bold 28px sans-serif";
@@ -133,6 +165,7 @@ function DueReminder({ row, dailyEntries, onClose }) {
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
       <div style={{ background: "linear-gradient(120deg,#392014,#70451f)", color: "#f4d48c", borderRadius: 10, padding: 18 }}><strong style={{ fontSize: 22 }}>VAISHNAV MOTORS</strong><div style={{ color: "#fff4dc" }}>Payment Reminder · {row.party}</div></div>
+      {!loading && <p><strong>{bills.length} pending entries · ₹ {total.toLocaleString("en-IN")} total</strong></p>}
       {loading ? <p>Pending bills load ho rahe hain...</p> : bills.map((b, i) => <div key={i} style={{ borderBottom: "1px solid #ddd", padding: "10px 0" }}><strong>{b.source} · {String(b.date || "").slice(0, 10)}</strong><div>Kaam · {b.work || "-"}</div><div>Pending · Rs. {b.amount.toLocaleString("en-IN")}</div></div>)}
       {!loading && validUpi && <div style={{ display: "block", margin: "14px 0", padding: 16, background: "#70451f", color: "#f4d48c", borderRadius: 10 }}><div>Total pending</div><strong style={{ fontSize: 28 }}>₹ {total.toLocaleString("en-IN")}</strong><div>Open price for more details</div>{detailUrl && <a style={{ color: "#fff4dc" }} href={detailUrl} target="_blank" rel="noopener noreferrer">Open details →</a>}</div>}
       <label>Payment UPI ID <input value={upi} onChange={e => { setUpi(e.target.value); setDetailUrl(""); setWhatsappUrl(""); }} placeholder="name@bank" /></label>
@@ -393,6 +426,17 @@ function OldBills() {
     return Array.from(totals.values())
       .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0));
   }, [allPendingUdharRows]);
+
+  function openPartyReminder() {
+    const key = normalizeParty(selectedUdharParty);
+    const invoice = invoices.find(b => normalizeParty(b.customer?.customerName || "Customer") === key);
+    if (invoice) {
+      setReminderRow({ kind: "bill", invoice, party: selectedUdharParty });
+      return;
+    }
+    const entry = dailyBookEntries.find(e => normalizeParty(e.partyName || "Party") === key);
+    if (entry) setReminderRow({ kind: "daily", entry, party: selectedUdharParty });
+  }
 
   useEffect(() => {
     if (!isUdharMode || filteredInvoices.length === 0) return;
@@ -721,7 +765,7 @@ function OldBills() {
 
   return (
     <div style={pageStyle}>
-      {reminderRow && <DueReminder row={reminderRow} dailyEntries={dailyBookEntries} onClose={() => setReminderRow(null)} />}
+      {reminderRow && <DueReminder row={reminderRow} onClose={() => setReminderRow(null)} />}
       <style>{`
         @page { size: A4 portrait; margin: 7mm; }
         @media print {
@@ -863,6 +907,11 @@ function OldBills() {
                 </button>
               ))}
             </div>
+            {selectedUdharParty && (
+              <button type="button" onClick={openPartyReminder} style={miniPaidBtn}>
+                Send combined reminder · {selectedUdharParty}
+              </button>
+            )}
             <table style={miniTable}>
               <thead>
                 <tr>
