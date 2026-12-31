@@ -122,7 +122,8 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       ctx.font = "bold 62px sans-serif";
       ctx.fillText("Rs. " + total.toLocaleString("en-IN"), 500, 300, 880);
       ctx.font = "25px sans-serif";
-      ctx.fillText("More details · Click link in message", 500, 365);
+      ctx.fillText("Click here for details", 500, 365);
+      ctx.fillRect(380, 373, 240, 2);
       ctx.fillStyle = "white";
       ctx.fillRect(355, 398, 290, 290);
       const svg = qrRef.current;
@@ -141,15 +142,45 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       ctx.fillText("Scan to pay", 500, 731);
       ctx.font = "22px sans-serif";
       ctx.fillText(upi.trim(), 500, 769, 880);
-      canvas.toBlob(blob => {
-        if (blob) setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" }));
-        else setError("Banner nahi bana. Dobara try karein.");
-      }, "image/png");
+      let active = true;
+      import("jspdf").then(({ jsPDF }) => {
+        if (!active) return;
+        const pdf = new jsPDF({ unit: "mm", format: "a4" });
+        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, 190, 157.7);
+        // The clickable area sits directly over the banner's details label.
+        pdf.link(55, 79, 100, 12, { pageNumber: 2 });
+        pdf.addPage();
+        let y = 20;
+        function line(text, bold = false) {
+          pdf.setFont("helvetica", bold ? "bold" : "normal");
+          const lines = pdf.splitTextToSize(String(text), 174);
+          for (const part of lines) {
+            if (y > 278) { pdf.addPage(); y = 20; }
+            pdf.text(part, 18, y);
+            y += 6;
+          }
+        }
+        pdf.setFontSize(16);
+        line("VAISHNAV MOTORS", true);
+        pdf.setFontSize(11);
+        line("Customer: " + row.party);
+        line("Total pending: Rs. " + total.toFixed(2), true);
+        for (const bill of bills) {
+          y += 4;
+          line(bill.source + " | " + String(bill.date || "").slice(0, 10), true);
+          line("Work: " + (bill.work || "-"));
+          line("Pending: Rs. " + bill.amount.toFixed(2), true);
+        }
+        y += 5;
+        line("UPI: " + upi.trim());
+        setBannerFile(new File([pdf.output("blob")], "Vaishnav-Payment-Reminder.pdf", { type: "application/pdf" }));
+      }).catch(() => { if (active) setError("PDF banner nahi bana. Dobara try karein."); });
+      return () => { active = false; };
     } catch {
       setError("QR banner nahi bana. Dobara try karein.");
     }
     return undefined;
-  }, [loading, bills, validUpi, total, upi]);
+  }, [loading, bills, validUpi, total, upi, row.party]);
   function saveBanner() {
     if (!bannerFile) return;
     const url = URL.createObjectURL(bannerFile);
@@ -162,10 +193,14 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   async function sendReminder() {
     if (!detailUrl || !bannerFile) return;
     localStorage.setItem("reminderUpiId", upi.trim());
-    // WhatsApp may discard text when sharing a file. Open a text message
-    // explicitly so the details URL remains in the chat.
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    if (navigator.share && navigator.canShare?.({ files: [bannerFile] })) {
+      try { await navigator.share({ files: [bannerFile] }); }
+      catch (e) { if (e.name !== "AbortError") setError("PDF share nahi hui. Dobara try karein."); }
+      return;
+    }
     saveBanner();
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    setError("PDF download ho gayi. WhatsApp chat mein document ke roop mein attach karein.");
   }
   return <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "#0008", zIndex: 1000, display: "grid", placeItems: "center", padding: 16 }}>
     <section style={{ background: "white", color: "#172033", borderRadius: 14, padding: 20, width: "min(560px, 90vw)", maxHeight: "80vh", overflowY: "auto" }}>
