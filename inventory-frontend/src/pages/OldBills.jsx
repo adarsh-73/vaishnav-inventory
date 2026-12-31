@@ -95,18 +95,12 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   useEffect(() => {
     setBannerFile(null);
     if (loading || !bills.length || !validUpi || total <= 0 || !qrRef.current) return undefined;
-    let active = true;
-    let imageUrl;
-    const svg = new XMLSerializer().serializeToString(qrRef.current);
-    imageUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    const image = new Image();
-    image.onload = () => {
-      if (!active) return;
+    try {
       const canvas = document.createElement("canvas");
       canvas.width = 1000;
       canvas.height = 830;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      if (!ctx) throw new Error("Canvas unavailable");
       const gradient = ctx.createLinearGradient(0, 0, 1000, 830);
       gradient.addColorStop(0, "#392014");
       gradient.addColorStop(1, "#70451f");
@@ -131,20 +125,30 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       ctx.fillText("More details · Click link in message", 500, 365);
       ctx.fillStyle = "white";
       ctx.fillRect(355, 398, 290, 290);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, 365, 408, 270, 270);
+      const svg = qrRef.current;
+      const viewBox = svg.viewBox.baseVal;
+      ctx.save();
+      ctx.translate(365, 408);
+      ctx.scale(270 / viewBox.width, 270 / viewBox.height);
+      ctx.translate(-viewBox.x, -viewBox.y);
+      for (const path of svg.querySelectorAll("path")) {
+        ctx.fillStyle = path.getAttribute("fill") || "black";
+        ctx.fill(new Path2D(path.getAttribute("d")));
+      }
+      ctx.restore();
       ctx.fillStyle = "#f4d48c";
       ctx.font = "bold 27px sans-serif";
       ctx.fillText("Scan to pay", 500, 731);
       ctx.font = "22px sans-serif";
       ctx.fillText(upi.trim(), 500, 769, 880);
       canvas.toBlob(blob => {
-        if (active && blob) setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" }));
+        if (blob) setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.png", { type: "image/png" }));
+        else setError("Banner nahi bana. Dobara try karein.");
       }, "image/png");
-    };
-    image.onerror = () => { if (active) setError("QR banner nahi bana. Dobara try karo."); };
-    image.src = imageUrl;
-    return () => { active = false; URL.revokeObjectURL(imageUrl); };
+    } catch {
+      setError("QR banner nahi bana. Dobara try karein.");
+    }
+    return undefined;
   }, [loading, bills, validUpi, total, upi]);
   function saveBanner() {
     if (!bannerFile) return;
