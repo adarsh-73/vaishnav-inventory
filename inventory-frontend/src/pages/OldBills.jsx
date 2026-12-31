@@ -37,8 +37,12 @@ function DueReminder({ row, onClose }) {
           fetchPendingPages("/daily-book/udhar")
         ]);
         const partyKey = normalizeParty(row.party);
+        const phoneKey = value => String(value || "").replace(/\D/g, "").slice(-10);
+        const selectedPhone = phoneKey(row.invoice?.customer?.mobileNumber);
         const found = pending.filter(b =>
-          normalizeParty(b.customer?.customerName || "Customer") === partyKey
+          normalizeParty(b.customer?.customerName || "Customer") === partyKey &&
+          (!selectedPhone || !phoneKey(b.customer?.mobileNumber) || phoneKey(b.customer?.mobileNumber) === selectedPhone ||
+            b.customer?.id === row.invoice?.customer?.id)
         );
         if (active) {
           const unique = [...new Map(found.map(b => [b.id, b])).values()];

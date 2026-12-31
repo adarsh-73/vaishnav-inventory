@@ -84,7 +84,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("""
             select i.id from Invoice i
             where i.remainingAmount is not null and i.remainingAmount > 0
-            order by i.invoiceDate desc
+            order by i.invoiceDate desc, i.id desc
             """)
     List<Long> findPendingUdharIds(Pageable pageable);
 
