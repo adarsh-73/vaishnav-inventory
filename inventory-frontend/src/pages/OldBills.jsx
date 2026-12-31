@@ -7,6 +7,18 @@ import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
 import { createReminderDetailUrl } from "../utils/paymentReminder";
 
+async function fetchPendingPages(path) {
+  const rows = [];
+  for (let page = 0; ; page++) {
+    const response = await fetch(`${API_BASE}${path}?size=300&page=${page}`);
+    if (!response.ok) throw new Error("Pending records load nahi hue. Dobara try karo.");
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error("Pending records ka format sahi nahi hai.");
+    rows.push(...data);
+    if (data.length < 300) return rows;
+  }
+}
+
 function DueReminder({ row, onClose }) {
   const [bills, setBills] = useState([]);
   const [phone, setPhone] = useState(row.kind === "bill" ? row.invoice.customer?.mobileNumber || "" : "");
@@ -20,23 +32,14 @@ function DueReminder({ row, onClose }) {
     let active = true;
     async function load() {
       try {
-        const found = [];
-        const dailyEntries = [];
-        const customerId = row.kind === "bill" ? row.invoice.customer?.id : null;
-        async function loadPages(path, consume) {
-          for (let page = 0; ; page++) {
-          const response = await fetch(`${API_BASE}${path}?size=300&page=${page}`);
-          if (!response.ok) throw new Error("Pending bills load nahi hue. Dobara try karo.");
-          const data = await response.json();
-          if (!Array.isArray(data)) throw new Error("Pending bills load nahi hue.");
-          consume(data);
-          if (data.length < 300) break;
-          }
-        }
-        await Promise.all([
-          loadPages("/invoices/pending-udhar", data => found.push(...data.filter(b => customerId != null ? b.customer?.id === customerId : normalizeParty(b.customer?.customerName || "Customer") === normalizeParty(row.party)))),
-          loadPages("/daily-book/udhar", data => dailyEntries.push(...data.filter(e => normalizeParty(e.partyName || "Party") === normalizeParty(row.party))))
+        const [pending, dailyEntries] = await Promise.all([
+          fetchPendingPages("/invoices/pending-udhar"),
+          fetchPendingPages("/daily-book/udhar")
         ]);
+        const partyKey = normalizeParty(row.party);
+        const found = pending.filter(b =>
+          normalizeParty(b.customer?.customerName || "Customer") === partyKey
+        );
         if (active) {
           const unique = [...new Map(found.map(b => [b.id, b])).values()];
           const manual = dailyEntries.filter(e => e.paymentStatus === "udhar" && normalizeParty(e.partyName || "Party") === normalizeParty(row.party) && !String(e.note || "").toLowerCase().includes("invoice "));
@@ -212,17 +215,21 @@ function OldBills() {
   const loadInvoices = useCallback(async ({ silent = false } = {}) => {
     setLoading(true);
     try {
-      const invoicePath = isUdharMode ? "/invoices/pending-udhar?size=300" : "/invoices/recent?limit=100";
-      const dailyBookPath = isUdharMode ? "/daily-book/udhar?size=300" : null;
-      const [invoiceResponse, dailyBookResponse] = await Promise.all([
-        fetch(`${API_BASE}${invoicePath}`),
-        dailyBookPath ? fetch(`${API_BASE}${dailyBookPath}`) : Promise.resolve(null)
-      ]);
-      if (!invoiceResponse.ok) throw new Error("Bills load nahi hue");
-      if (dailyBookResponse && !dailyBookResponse.ok) throw new Error("Daily book load nahi hua");
-      const data = await invoiceResponse.json();
-      const dailyBookData = dailyBookResponse ? await dailyBookResponse.json() : [];
-      const unique = uniqueInvoicesByNumber(Array.isArray(data) ? data : []);
+      let data, dailyBookData;
+      if (isUdharMode) {
+        [data, dailyBookData] = await Promise.all([
+          fetchPendingPages("/invoices/pending-udhar"),
+          fetchPendingPages("/daily-book/udhar")
+        ]);
+      } else {
+        const response = await fetch(`${API_BASE}/invoices/recent?limit=100`);
+        if (!response.ok) throw new Error("Bills load nahi hue");
+        data = await response.json();
+        dailyBookData = [];
+      }
+      const unique = isUdharMode
+        ? [...new Map((Array.isArray(data) ? data : []).map(b => [b.id, b])).values()]
+        : uniqueInvoicesByNumber(Array.isArray(data) ? data : []);
       setInvoices(unique);
       setDailyBookEntries(Array.isArray(dailyBookData) ? dailyBookData : []);
       setSelectedInvoice((current) => current || unique[0] || null);
