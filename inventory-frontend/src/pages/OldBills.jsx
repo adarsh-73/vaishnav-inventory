@@ -96,6 +96,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   const total = bills.reduce((sum, b) => sum + b.amount, 0);
   const validUpi = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upi.trim());
   const [bannerFile, setBannerFile] = useState(null);
+  const [saveNotice, setSaveNotice] = useState("");
   const qrRef = useRef(null);
   const paymentUri = "upi://pay?" + new URLSearchParams({ pa: upi.trim(), pn: "Vaishnav Motors", am: total.toFixed(2), cu: "INR" });
   useEffect(() => {
@@ -117,6 +118,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
     link.download = bannerFile.name;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setSaveNotice("PDF download shuru ho gaya. Downloads ya Files mein saved copy khol sakte hain.");
   }
   async function sendReminder() {
     if (!bannerFile) return;
@@ -139,8 +141,10 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
         <QRCodeSVG value={paymentUri} size={160} includeMargin />
       </div>}
       {error && <p role="alert">{error}</p>}
+      {saveNotice && <p role="status">{saveNotice}</p>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
         <button type="button" disabled={!bannerFile || !validUpi} onClick={sendReminder}>Send Reminder</button>
+        <button type="button" disabled={!bannerFile} onClick={saveBanner}>Save PDF</button>
         <button type="button" onClick={onClose}>Close</button>
       </div>
     </section>
