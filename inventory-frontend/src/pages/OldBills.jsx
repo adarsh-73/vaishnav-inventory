@@ -5,6 +5,7 @@ import { printInvoiceElement, invoiceInkPrintStyles } from "../utils/printInvoic
 import { createInvoicePdf } from "../utils/invoicePdf";
 import PaymentReview from "../Components/PaymentReview";
 import { QRCodeSVG } from "qrcode.react";
+import { createOfflineReminderPdf } from "../utils/reminderPdf";
 
 async function fetchPendingPages(path, signal) {
   const rows = [];
@@ -100,117 +101,13 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   useEffect(() => {
     setBannerFile(null);
     if (loading || !bills.length || !validUpi || total <= 0 || !qrRef.current) return undefined;
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1000;
-      canvas.height = 830;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas unavailable");
-      const gradient = ctx.createLinearGradient(0, 0, 1000, 830);
-      gradient.addColorStop(0, "#392014");
-      gradient.addColorStop(1, "#70451f");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, 1000, 830);
-      ctx.strokeStyle = "#d5ad63";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(20, 20, 960, 790);
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#f4d48c";
-      ctx.font = "bold 43px Georgia";
-      ctx.fillText("VAISHNAV MOTORS", 500, 93, 880);
-      ctx.font = "25px sans-serif";
-      ctx.fillText("PAYMENT REMINDER · " + row.party, 500, 144, 880);
-      ctx.fillStyle = "#fff4dc";
-      ctx.font = "30px sans-serif";
-      ctx.fillText("Total pending", 500, 220);
-      ctx.fillStyle = "#f4d48c";
-      ctx.font = "bold 62px sans-serif";
-      ctx.fillText("Rs. " + total.toLocaleString("en-IN"), 500, 300, 880);
-      ctx.font = "25px sans-serif";
-      ctx.fillText("Click here for details", 500, 365);
-      ctx.fillRect(380, 373, 240, 2);
-      ctx.fillStyle = "white";
-      ctx.fillRect(355, 398, 290, 290);
-      const svg = qrRef.current;
-      const viewBox = svg.viewBox.baseVal;
-      ctx.save();
-      ctx.translate(365, 408);
-      ctx.scale(270 / viewBox.width, 270 / viewBox.height);
-      ctx.translate(-viewBox.x, -viewBox.y);
-      for (const path of svg.querySelectorAll("path")) {
-        ctx.fillStyle = path.getAttribute("fill") || "black";
-        ctx.fill(new Path2D(path.getAttribute("d")));
-      }
-      ctx.restore();
-      ctx.fillStyle = "#f4d48c";
-      ctx.font = "bold 27px sans-serif";
-      ctx.fillText("Scan to pay", 500, 731);
-      ctx.font = "22px sans-serif";
-      ctx.fillText(upi.trim(), 500, 769, 880);
-      let active = true;
-      import("jspdf").then(({ jsPDF }) => {
+    let active = true;
+    import("jspdf").then(({ jsPDF }) => {
       if (!active) return;
-        const pdf = new jsPDF({ unit: "mm", format: "a4" });
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, 190, 157.7);
-        // Embed the bill so it remains available offline.
-        pdf.link(18, 64, 174, 21, { pageNumber: 2, magFactor: "Fit" });
-        pdf.addPage();
-        const confirmation = document.createElement("canvas");
-        confirmation.width = 1000;
-        confirmation.height = 1414;
-        const pen = confirmation.getContext("2d");
-        if (!pen) throw new Error("Canvas unavailable");
-        pen.fillStyle = "#f5e9d3"; pen.fillRect(0, 0, 1000, 1414);
-        pen.fillStyle = "#392014"; pen.fillRect(60, 430, 880, 520);
-        pen.textAlign = "center"; pen.fillStyle = "#f4d48c";
-        pen.font = "bold 42px Georgia"; pen.fillText("VAISHNAV MOTORS", 500, 520, 800);
-        pen.font = "bold 34px sans-serif"; pen.fillText("Open bill details?", 500, 640, 800);
-        pen.font = "26px sans-serif"; pen.fillText(row.party, 500, 700, 800);
-        pen.fillStyle = "#d5ad63"; pen.fillRect(180, 765, 280, 90); pen.fillRect(540, 765, 280, 90);
-        pen.fillStyle = "#392014"; pen.font = "bold 32px sans-serif";
-        pen.fillText("Yes, open", 320, 822); pen.fillText("Back", 680, 822);
-        pdf.addImage(confirmation.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
-        pdf.link(12, 151, 91, 39, { pageNumber: 3, magFactor: "Fit" });
-        pdf.link(107, 151, 91, 39, { pageNumber: 1, magFactor: "Fit" });
-        pdf.addPage();
-        let y = 20;
-        const heading = () => {
-          pdf.setFillColor(57, 32, 20); pdf.rect(0, 0, 210, 28, "F");
-          pdf.setTextColor(244, 212, 140); pdf.setFont("helvetica", "bold"); pdf.setFontSize(17);
-          pdf.text("VAISHNAV MOTORS", 105, 17, { align: "center" });
-          pdf.setTextColor(66, 39, 23); pdf.setFontSize(11); y = 40;
-        };
-        const line = (value, bold = false) => {
-          pdf.setFont("helvetica", bold ? "bold" : "normal");
-          const parts = pdf.splitTextToSize(String(value || "-"), 176);
-          for (const part of parts) {
-            if (y > 270) { pdf.addPage(); heading(); }
-            pdf.text(part, 17, y); y += 6;
-          }
-        };
-        heading();
-        line("Customer: " + row.party, true);
-        line("Total pending: Rs. " + total.toFixed(2), true);
-        for (const bill of bills) {
-          y += 5;
-          line(bill.source + " | " + String(bill.date || "").slice(0, 10), true);
-          if (bill.invoice?.vehicle) line("Vehicle: " + bill.invoice.vehicle);
-          if (bill.invoice?.items?.length) {
-            for (const item of bill.invoice.items) {
-              line(item.description + " | Qty " + item.quantity + " | Rs. " + item.rate.toFixed(2) + " | Rs. " + item.amount.toFixed(2));
-            }
-            line("Bill total: Rs. " + bill.invoice.total.toFixed(2));
-            line("Paid: Rs. " + bill.invoice.paid.toFixed(2));
-          } else line("Work: " + (bill.work || "-"));
-          line("Pending: Rs. " + bill.amount.toFixed(2), true);
-        }
-        setBannerFile(new File([pdf.output("blob")], "Vaishnav-Payment-Reminder.pdf", { type: "application/pdf" }));
-      }).catch(() => { if (active) setError("PDF banner nahi bana. Dobara try karein."); });
-      return () => { active = false; };
-    } catch {
-      setError("QR banner nahi bana. Dobara try karein.");
-    }
-    return undefined;
+      const blob = createOfflineReminderPdf(jsPDF, { party: row.party, bills, total, upi: upi.trim(), qr: qrRef.current });
+      setBannerFile(new File([blob], "Vaishnav-Payment-Reminder.pdf", { type: "application/pdf" }));
+    }).catch(() => { if (active) setError("PDF banner nahi bana. Dobara try karein."); });
+    return () => { active = false; };
   }, [loading, bills, validUpi, total, upi, row.party]);
   function saveBanner() {
     if (!bannerFile) return;
