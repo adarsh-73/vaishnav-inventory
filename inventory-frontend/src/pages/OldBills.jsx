@@ -153,7 +153,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
         const pdf = new jsPDF({ unit: "mm", format: "a4" });
         pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, 190, 157.7);
         // Embed the bill so it remains available offline.
-        pdf.link(70, 75, 70, 9, { pageNumber: 2, magFactor: "Fit" });
+        pdf.link(18, 64, 174, 21, { pageNumber: 2, magFactor: "Fit" });
         pdf.addPage();
         const confirmation = document.createElement("canvas");
         confirmation.width = 1000;
@@ -170,8 +170,8 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
         pen.fillStyle = "#392014"; pen.font = "bold 32px sans-serif";
         pen.fillText("Yes, open", 320, 822); pen.fillText("Back", 680, 822);
         pdf.addImage(confirmation.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
-        pdf.link(37, 160, 60, 21, { pageNumber: 3, magFactor: "Fit" });
-        pdf.link(113, 160, 60, 21, { pageNumber: 1, magFactor: "Fit" });
+        pdf.link(12, 151, 91, 39, { pageNumber: 3, magFactor: "Fit" });
+        pdf.link(107, 151, 91, 39, { pageNumber: 1, magFactor: "Fit" });
         pdf.addPage();
         let y = 20;
         const heading = () => {
