@@ -1,5 +1,5 @@
 export async function createReminderDetailUrl(party, bills, upi) {
-  const rows = bills.map(({ source, date, amount, work }) => [source, String(date || "").slice(0, 10), amount, work]);
+  const rows = bills.map(({ source, date, amount, work, invoice }) => [source, String(date || "").slice(0, 10), amount, work, invoice || null]);
   const bytes = new TextEncoder().encode(JSON.stringify([party, upi, rows]));
   const encode = data => {
     let binary = "";

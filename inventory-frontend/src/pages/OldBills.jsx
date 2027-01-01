@@ -66,7 +66,26 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
         if (active) {
           const unique = [...new Map(found.map(b => [b.id, b])).values()];
           const manual = dailyEntries.filter(e => e.paymentStatus === "udhar" && normalizeParty(e.partyName || "Party") === normalizeParty(row.party) && !String(e.note || "").toLowerCase().includes("invoice "));
-          setBills([...unique.map(b => ({ source: b.invoiceNumber || `Bill ${b.id}`, date: b.invoiceDate || b.createdDate, amount: Number(b.remainingAmount || 0), work: (b.invoiceItems || []).map(i => `${i.description || i.productInvoiceitem?.productName || "Item"}${Number(i.quantity || 1) > 1 ? ` x ${i.quantity}` : ""}`).join(", ") })), ...manual.map(e => ({ source: "Daily Book", date: e.entryDate, amount: Number(e.amount || 0), work: e.note || "" }))]);
+          setBills([...unique.map(b => ({
+            source: b.invoiceNumber || `Bill ${b.id}`,
+            date: b.invoiceDate || b.createdDate,
+            amount: Number(b.remainingAmount || 0),
+            work: (b.invoiceItems || []).map(i => `${i.description || i.productInvoiceitem?.productName || "Item"}${Number(i.quantity || 1) > 1 ? ` x ${i.quantity}` : ""}`).join(", "),
+            invoice: {
+              vehicle: b.vehicleNumber || "",
+              total: Number(b.totalAmount || 0),
+              paid: Number(b.paidAmount || 0),
+              discount: Number(b.discountAmount || 0),
+              discountNote: b.discountNote || "",
+              items: (b.invoiceItems || []).map(i => ({
+                description: i.description || i.productInvoiceitem?.productName || "Item",
+                quantity: Number(i.quantity || 0),
+                rate: Number(i.sellPrice || 0),
+                amount: Number(i.totalPrice || 0),
+                returned: Number(i.returnedQuantity || 0)
+              }))
+            }
+          })), ...manual.map(e => ({ source: "Daily Book", date: e.entryDate, amount: Number(e.amount || 0), work: e.note || "" }))]);
         }
       } catch (e) { if (active) setError(e.message); }
       finally { if (active) setLoading(false); }
