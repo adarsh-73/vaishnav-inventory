@@ -94,7 +94,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
   const whatsappUrl = detailUrl ? "https://wa.me/?text=" + encodeURIComponent(message) : "";
   useEffect(() => {
     setBannerFile(null);
-    if (loading || !bills.length || !validUpi || total <= 0 || !qrRef.current) return undefined;
+    if (loading || !bills.length || !validUpi || !detailUrl || total <= 0 || !qrRef.current) return undefined;
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 1000;
@@ -144,35 +144,11 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       ctx.fillText(upi.trim(), 500, 769, 880);
       let active = true;
       import("jspdf").then(({ jsPDF }) => {
-        if (!active) return;
+      if (!active) return;
         const pdf = new jsPDF({ unit: "mm", format: "a4" });
         pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, 190, 157.7);
         // The clickable area sits directly over the banner's details label.
-        pdf.link(55, 79, 100, 12, { pageNumber: 2 });
-        pdf.addPage();
-        let y = 20;
-        function line(text, bold = false) {
-          pdf.setFont("helvetica", bold ? "bold" : "normal");
-          const lines = pdf.splitTextToSize(String(text), 174);
-          for (const part of lines) {
-            if (y > 278) { pdf.addPage(); y = 20; }
-            pdf.text(part, 18, y);
-            y += 6;
-          }
-        }
-        pdf.setFontSize(16);
-        line("VAISHNAV MOTORS", true);
-        pdf.setFontSize(11);
-        line("Customer: " + row.party);
-        line("Total pending: Rs. " + total.toFixed(2), true);
-        for (const bill of bills) {
-          y += 4;
-          line(bill.source + " | " + String(bill.date || "").slice(0, 10), true);
-          line("Work: " + (bill.work || "-"));
-          line("Pending: Rs. " + bill.amount.toFixed(2), true);
-        }
-        y += 5;
-        line("UPI: " + upi.trim());
+        pdf.link(55, 79, 100, 12, { url: detailUrl });
         setBannerFile(new File([pdf.output("blob")], "Vaishnav-Payment-Reminder.pdf", { type: "application/pdf" }));
       }).catch(() => { if (active) setError("PDF banner nahi bana. Dobara try karein."); });
       return () => { active = false; };
@@ -180,7 +156,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       setError("QR banner nahi bana. Dobara try karein.");
     }
     return undefined;
-  }, [loading, bills, validUpi, total, upi, row.party]);
+  }, [loading, bills, validUpi, total, upi, detailUrl]);
   function saveBanner() {
     if (!bannerFile) return;
     const url = URL.createObjectURL(bannerFile);
