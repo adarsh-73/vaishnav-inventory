@@ -166,8 +166,8 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
       if (!active) return;
         const pdf = new jsPDF({ unit: "mm", format: "a4" });
         pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, 190, 157.7);
-        // The clickable area sits directly over the banner's details label.
-        pdf.link(55, 79, 100, 12, { url: detailUrl });
+        // Match the label's position in the 1000px banner on the PDF page.
+        pdf.link(70, 75, 70, 9, { url: detailUrl });
         setBannerFile(new File([pdf.output("blob")], "Vaishnav-Payment-Reminder.pdf", { type: "application/pdf" }));
       }).catch(() => { if (active) setError("PDF banner nahi bana. Dobara try karein."); });
       return () => { active = false; };
@@ -189,7 +189,7 @@ function DueReminder({ row, pendingInvoices, pendingDailyEntries, onClose }) {
     if (!detailUrl || !bannerFile) return;
     localStorage.setItem("reminderUpiId", upi.trim());
     if (navigator.share && navigator.canShare?.({ files: [bannerFile] })) {
-      try { await navigator.share({ files: [bannerFile] }); }
+      try { await navigator.share({ files: [bannerFile], text: message }); }
       catch (e) { if (e.name !== "AbortError") setError("PDF share nahi hui. Dobara try karein."); }
       return;
     }
